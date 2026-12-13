@@ -1,5 +1,6 @@
 // Catalogues repris de Sage Apibatiment Électriciens (ParamCG.mdb, Pieuvres.mdb, ELECTRICIEN.INI)
 export const FAMILLES_GAINE = {
+  'Préfilée': ['3x1.5', '3x2.5', '3x6'],
   'ICTA': ['16 mm', '20 mm', '25 mm', '32 mm', '40 mm', '50 mm', '63 mm'],
   'ICA': ['16 mm', '20 mm', '25 mm', '32 mm', '40 mm', '50 mm', '63 mm'],
   'IRL': ['16 mm', '20 mm', '25 mm', '32 mm', '40 mm', '50 mm', '63 mm'],
