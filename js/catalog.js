@@ -18,7 +18,6 @@ export const TYPES_GAINE = {
 };
 
 export const CABLES = ['1,5 mm²', '2,5 mm²', '4 mm²', '6 mm²', '10 mm²', '16 mm²', '25 mm²'];
-export const COULEURS_FIL = ['Rouge', 'Bleu', 'Vert/Jaune', 'Noir', 'Orange', 'Marron', 'Violet', 'Gris/Blanc'];
 
 export const ECHELLES_IMPRESSION = [10, 20, 25, 50, 100];
 
@@ -33,4 +32,20 @@ export const PARAMETRES_DEFAUT = {
   legendeAuto: true, // cadre de légende créé au premier symbole
   traceCourbe: true, // gaines bombées comme dans Sage
   entreprise: 'Electricite Batiment Balagne',
+};
+
+// Fils (ParamCG.mdb de Sage : famille HO7 V-U, sections et couleurs)
+export const FAMILLE_FIL = 'HO7 V-U';
+export const SECTIONS_FIL = ['1,5 mm²', '2,5 mm²', '4 mm²', '6 mm²', '10 mm²', '16 mm²', '25 mm²'];
+export const COULEURS_FIL = {
+  'Rouge': '#ff0000', 'Bleu': '#0000ff', 'Vert/Jaune': '#00c000', 'Noir': '#000000',
+  'Orange': '#ff9428', 'Marron': '#994d4d', 'Violet': '#9d009d', 'Gris/Blanc': '#c0c0c0',
+};
+// Préfilages tout prêts (les deux premiers viennent de Sage)
+export const PREFILAGES = {
+  'Prise Basse': [{ section: '1,5 mm²', couleur: 'Rouge', n: 1 }, { section: '1,5 mm²', couleur: 'Bleu', n: 1 }, { section: '2,5 mm²', couleur: 'Vert/Jaune', n: 1 }],
+  'Interrupteur': [{ section: '1,5 mm²', couleur: 'Rouge', n: 2 }],
+  'Prise 16 A (2,5)': [{ section: '2,5 mm²', couleur: 'Rouge', n: 1 }, { section: '2,5 mm²', couleur: 'Bleu', n: 1 }, { section: '2,5 mm²', couleur: 'Vert/Jaune', n: 1 }],
+  'Éclairage (1,5)': [{ section: '1,5 mm²', couleur: 'Rouge', n: 1 }, { section: '1,5 mm²', couleur: 'Bleu', n: 1 }, { section: '1,5 mm²', couleur: 'Vert/Jaune', n: 1 }],
+  'Plaque / 32 A (6)': [{ section: '6 mm²', couleur: 'Rouge', n: 1 }, { section: '6 mm²', couleur: 'Bleu', n: 1 }, { section: '6 mm²', couleur: 'Vert/Jaune', n: 1 }],
 };

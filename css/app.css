@@ -106,3 +106,15 @@ table.comptage tr.titre td { font-weight: 600; color: #5b6772; padding-top: 8px;
 .ed-apercu { display: flex; align-items: center; gap: 10px; padding: 8px; border: 1px solid #e3e8ee; border-radius: 4px; margin: 6px 0; }
 .ed-infos .ed-principal { background: #1f5f8b; color: #fff; border-color: #1f5f8b; font-weight: 600; }
 @media print { #editeur-symbole { display: none !important; } }
+
+/* fils d'un gainage */
+.fils { border-top: 1px solid #e3e8ee; margin-top: 6px; padding-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+.fil { display: flex; align-items: center; gap: 3px; }
+#proprietes .fil .f-n { width: 36px; flex: none; padding: 2px 3px; margin: 0; display: inline-block; }
+#proprietes .fil select { width: auto; min-width: 0; padding: 2px 0; font-size: 12px; margin: 0; display: inline-block; }
+#proprietes .fil .f-section { flex: none; width: 48px; }
+.fil .f-couleur { flex: 1 1 0; }
+.fil .f-suppr { border: none; background: none; cursor: pointer; color: #a33; }
+.fil-actions { display: flex; gap: 4px; }
+.fil-actions select { flex: 1; }
+.pastille { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid #0004; margin-right: 4px; flex-shrink: 0; }

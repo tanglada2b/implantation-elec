@@ -1,5 +1,5 @@
 import { SYMBOLES, CATEGORIES, symboleParId, svgIcone } from './symbols.js';
-import { FAMILLES_GAINE, TYPES_GAINE, PARAMETRES_DEFAUT } from './catalog.js';
+import { FAMILLES_GAINE, TYPES_GAINE, PARAMETRES_DEFAUT, FAMILLE_FIL, SECTIONS_FIL, COULEURS_FIL, PREFILAGES } from './catalog.js';
 import * as store from './store.js';
 import { ouvrirEditeur, chargerPerso, fusionnerPerso, symbolesPerso } from './editeur.js';
 
@@ -339,6 +339,16 @@ function rafraichirSelection() {
       <label>Dimension<select id="g-dim">${optionsSelect((FAMILLES_GAINE[o.famille] || []).map(d => [d, d]), o.dimension)}</select></label>
       <label>Supplément de longueur (m)<input id="g-sup" type="number" step="0.1" min="0" value="${o.supplement || 0}"></label>
       <label>Libellé / circuit<input id="g-lib" value="${esc(o.libelle || '')}"></label>
+      <div class="fils"><b class="petit">Fils dans ce gainage</b>
+        ${(o.fils || []).map((f, i) => `<div class="fil" data-i="${i}"><span class="pastille" style="background:${COULEURS_FIL[f.couleur] || '#888'}"></span>
+          <input class="f-n" type="number" min="1" value="${f.n || 1}" title="Nombre de fils">×
+          <select class="f-section">${optionsSelect(SECTIONS_FIL.map(x => [x, x.replace(' mm²', '')]), f.section)}</select>
+          <select class="f-couleur">${optionsSelect(Object.keys(COULEURS_FIL).map(x => [x, x]), f.couleur)}</select>
+          <button class="f-suppr" type="button" title="Retirer ce fil">✕</button></div>`).join('') || '<p class="petit">Aucun fil (gaine vide).</p>'}
+        <div class="fil-actions"><button id="f-ajout" type="button">+ Fil</button>
+        <select id="f-prefil"><option value="">Préfilage…</option>${Object.keys(PREFILAGES).map(k => `<option>${esc(k)}</option>`).join('')}</select></div>
+        <button id="f-defaut" type="button" class="petit">Utiliser ces fils pour les prochains gainages</button>
+      </div>
       <label><input id="g-courbe" type="checkbox" style="display:inline;width:auto" ${o.courbe ? 'checked' : ''}> Tracé bombé (courbe)</label>
       ${o.courbe ? `<label>Courbure${o.pts.length > 2 && !o.arcs ? ' (clic droit sur la gaine pour l\'activer)' : ''}<input id="g-courbure" type="range" min="-0.7" max="0.7" step="0.05" value="${o.courbure ?? COURBURE}"></label>` : ''}
       <p><b>Longueur : ${nf(longueurGaine(o))} m</b></p>`;
@@ -370,6 +380,19 @@ function rafraichirSelection() {
   lier('#g-dim', v => o.dimension = v);
   lier('#g-sup', v => { o.supplement = Math.max(0, Number(v) || 0); rafraichirSelection(); });
   lier('#g-lib', v => o.libelle = v);
+  if (o.type === 'gaine') {
+    const majFils = (fn) => { memoriser(); fn(); rafraichirSelection(); rafraichirComptage(); sauverAuto(); };
+    document.querySelectorAll('#infos-selection .fil').forEach(d => {
+      const f = o.fils[Number(d.dataset.i)];
+      d.querySelector('.f-n').onchange = (e) => majFils(() => f.n = Math.max(1, Number(e.target.value) || 1));
+      d.querySelector('.f-section').onchange = (e) => majFils(() => f.section = e.target.value);
+      d.querySelector('.f-couleur').onchange = (e) => majFils(() => f.couleur = e.target.value);
+      d.querySelector('.f-suppr').onclick = () => majFils(() => o.fils.splice(Number(d.dataset.i), 1));
+    });
+    $('#f-ajout').onclick = () => majFils(() => { const der = o.fils?.at(-1); (o.fils ??= []).push({ section: der?.section || '1,5 mm²', couleur: 'Rouge', n: 1 }); });
+    $('#f-prefil').onchange = (e) => { const p = PREFILAGES[e.target.value]; if (p) majFils(() => o.fils = p.map(f => ({ ...f }))); };
+    $('#f-defaut').onclick = () => { projet.parametres.filsDefaut = (o.fils || []).map(f => ({ ...f })); sauverAuto(); rafraichirEtat(o.fils?.length ? 'Les prochains gainages auront ces fils.' : 'Les prochains gainages seront vides.'); };
+  }
   lier('#t-texte', v => o.texte = v);
   lier('#t-taille', v => o.taille = Math.max(0.05, Number(v) || 0.25));
   lier('#t-couleur', v => o.couleur = v);
@@ -383,15 +406,17 @@ function rafraichirSelection() {
 }
 
 function compter(e) {
-  const sym = {}, gaines = {};
+  const sym = {}, gaines = {}, fils = {};
   for (const o of e.objets) {
     if (o.type === 'symbole') { const l = symboleParId[o.sym]?.libelle || o.sym; sym[l] = (sym[l] || 0) + 1; }
     if (o.type === 'gaine') {
       const k = `${o.famille} ${o.dimension} (${(TYPES_GAINE[o.pose] || TYPES_GAINE.haute).libelle.replace('Gaine ', '')})`;
-      gaines[k] = (gaines[k] || 0) + longueurGaine(o, e);
+      const L = longueurGaine(o, e);
+      gaines[k] = (gaines[k] || 0) + L;
+      for (const f of o.fils || []) { const kf = `${FAMILLE_FIL} ${f.section} ${f.couleur}`; fils[kf] = (fils[kf] || 0) + L * (f.n || 1); }
     }
   }
-  return { sym, gaines };
+  return { sym, gaines, fils };
 }
 
 function tableauComptage(c, chute) {
@@ -400,6 +425,8 @@ function tableauComptage(c, chute) {
   let h = '';
   if (s.length) h += `<tr class="titre"><td colspan="2">Appareillage</td></tr>` + s.map(([l, n]) => `<tr><td>${esc(l)}</td><td class="n">${n}</td></tr>`).join('');
   if (g.length) h += `<tr class="titre"><td colspan="2">Gaines (chute ${chute} % incluse)</td></tr>` + g.map(([l, m]) => `<tr><td>${esc(l)}</td><td class="n">${nf(m * (1 + chute / 100), 1)} m</td></tr>`).join('');
+  const fl = Object.entries(c.fils || {}).sort((a, b) => a[0].localeCompare(b[0], 'fr', { numeric: true }));
+  if (fl.length) h += `<tr class="titre"><td colspan="2">Fils (chute ${chute} % incluse)</td></tr>` + fl.map(([l, m]) => `<tr><td><span class="pastille" style="background:${COULEURS_FIL[l.split(' ').slice(-1)[0]] || COULEURS_FIL[l.split(' ').pop()] || '#888'}"></span>${esc(l)}</td><td class="n">${nf(m * (1 + chute / 100), 1)} m</td></tr>`).join('');
   return h || '<tr><td class="petit">Rien de dessiné.</td></tr>';
 }
 
@@ -408,8 +435,8 @@ function rafraichirComptage() {
   const c = $('#comptage');
   if (!e) { c.innerHTML = ''; return; }
   const chute = projet.parametres.chuteGaine;
-  const tot = { sym: {}, gaines: {} };
-  for (const x of projet.etages) { const r = compter(x); for (const [k, v] of Object.entries(r.sym)) tot.sym[k] = (tot.sym[k] || 0) + v; for (const [k, v] of Object.entries(r.gaines)) tot.gaines[k] = (tot.gaines[k] || 0) + v; }
+  const tot = { sym: {}, gaines: {}, fils: {} };
+  for (const x of projet.etages) { const r = compter(x); for (const cle of ['sym', 'gaines', 'fils']) for (const [k, v] of Object.entries(r[cle])) tot[cle][k] = (tot[cle][k] || 0) + v; }
   c.innerHTML = `<label>Chute sur les gaines (%)<input id="c-chute" type="number" min="0" step="5" value="${chute}"></label>
     <p class="petit"><b>${esc(e.nom)}</b></p><table class="comptage">${tableauComptage(compter(e), chute)}</table>
     ${projet.etages.length > 1 ? `<p class="petit"><b>Tout le projet</b></p><table class="comptage">${tableauComptage(tot, chute)}</table>` : ''}`;
@@ -551,7 +578,7 @@ function terminerTrace() {
   if (enCours.type === 'gaine' && pts.length >= 2) {
     memoriser();
     const p = projet.parametres;
-    const o = { id: uid(), type: 'gaine', pts, courbe: !!p.traceCourbe, pose: p.typeGaine, famille: p.familleGaine, dimension: p.dimensionGaine, supplement: p.supplementExtremite, libelle: '' };
+    const o = { id: uid(), type: 'gaine', pts, courbe: !!p.traceCourbe, pose: p.typeGaine, famille: p.familleGaine, dimension: p.dimensionGaine, supplement: p.supplementExtremite, libelle: '', fils: (p.filsDefaut || []).map(f => ({ ...f })) };
     etage().objets.push(o);
     selection = o.id;
   }
