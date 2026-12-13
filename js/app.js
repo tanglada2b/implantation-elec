@@ -326,7 +326,7 @@ function rafraichirSelection() {
   if (!o) { c.innerHTML = '<p class="petit">Rien de sélectionné.</p>'; return; }
   let h = '';
   if (o.type === 'symbole') {
-    h = `<label>Symbole<select id="s-sym">${CATEGORIES.map(cat => `<optgroup label="${cat}">${optionsSelect(SYMBOLES.filter(s => s.cat === cat).map(s => [s.id, s.libelle]), symboleParId[o.sym]?.id || o.sym)}</optgroup>`).join('')}</select></label>
+    h = `<label>Symbole<select id="s-sym">${optionsSelect(symbolesTries().filter(s => !s.masque || s.id === symboleParId[o.sym]?.id).map(s => [s.id, s.libelle]), symboleParId[o.sym]?.id || o.sym)}</select></label>
       <label>Repère / note (affiché sur le plan)<input id="s-repere" value="${esc(o.repere || '')}" placeholder="ex. 1.10 m, C3…"></label>
       <label>Rotation (°)<input id="s-rot" type="number" step="15" value="${o.rot || 0}"></label>
       <label>Taille (×)<input id="s-taille" type="number" step="0.1" min="0.2" value="${o.taille || 1}"></label>
@@ -437,13 +437,18 @@ function toutRafraichir() {
 }
 
 // ---------------------------------------------------------------- palette
+function initiale(s) { return s.libelle.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().charAt(0).toUpperCase(); }
+function symbolesTries() { return [...SYMBOLES].sort((a, b) => a.libelle.localeCompare(b.libelle, 'fr', { sensitivity: 'base', numeric: true })); }
+
 function construirePalette(filtre = '') {
   const f = filtre.trim().toLowerCase();
   let h = '';
-  for (const cat of CATEGORIES) {
-    const items = SYMBOLES.filter(s => s.cat === cat && !s.masque && (!f || s.libelle.toLowerCase().includes(f)));
-    if (!items.length) continue;
-    h += `<h4>${cat}</h4>` + items.map(s => `<div class="symbole-item ${s.id === symboleActif && outil === 'symbole' ? 'actif' : ''}" draggable="true" data-sym="${s.id}" title="${esc(s.libelle)} (double-clic pour modifier le dessin)">${svgIcone(s, 30)}<span>${esc(s.libelle)}</span><button class="modif-sym" data-modif="${s.id}" title="Modifier ce symbole">✎</button></div>`).join('');
+  // liste unique, par ordre alphabétique, avec une lettre en tête de chaque groupe
+  const tous = symbolesTries().filter(s => !s.masque && (!f || s.libelle.toLowerCase().includes(f)));
+  const groupes = {};
+  for (const s of tous) (groupes[initiale(s)] ??= []).push(s);
+  for (const [lettre, items] of Object.entries(groupes)) {
+    h += `<h4>${lettre}</h4>` + items.map(s => `<div class="symbole-item ${s.id === symboleActif && outil === 'symbole' ? 'actif' : ''}" draggable="true" data-sym="${s.id}" title="${esc(s.libelle)} (double-clic pour modifier le dessin)">${svgIcone(s, 30)}<span>${esc(s.libelle)}</span><button class="modif-sym" data-modif="${s.id}" title="Modifier ce symbole">✎</button></div>`).join('');
   }
   const l = $('#liste-symboles'); const haut = l.scrollTop;
   l.innerHTML = h; l.scrollTop = haut;
@@ -471,6 +476,27 @@ $('#liste-symboles').addEventListener('dragstart', (ev) => {
   ev.dataTransfer.setData('text/plain', it.dataset.sym);
   ev.dataTransfer.effectAllowed = 'copy';
 });
+// Taper une lettre (souris sur la liste, ou après un clic dans la liste) : aller au symbole suivant qui commence par cette lettre
+let survolPalette = false, focusPalette = false;
+$('#palette').addEventListener('pointerenter', () => survolPalette = true);
+$('#palette').addEventListener('pointerleave', () => survolPalette = false);
+$('#palette').addEventListener('pointerdown', () => focusPalette = true);
+svg.addEventListener('pointerdown', () => focusPalette = false, true);
+window.addEventListener('keydown', (ev) => {
+  if (!(survolPalette || focusPalette) || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if (ev.target.closest && ev.target.closest('input, select, textarea') || document.body.classList.contains('edition-symbole')) return;
+  if (!/^[a-z0-9]$/i.test(ev.key)) return;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  const l = ev.key.toUpperCase();
+  const items = [...document.querySelectorAll('#liste-symboles .symbole-item')];
+  const lettreDe = (it) => initiale(symboleParId[it.dataset.sym]);
+  const iActuel = items.findIndex(it => it.dataset.sym === symboleActif);
+  const suivant = items.find((it, i) => i > iActuel && lettreDe(it) === l) || items.find(it => lettreDe(it) === l);
+  if (!suivant) return;
+  symboleActif = suivant.dataset.sym; choisirOutil('symbole');
+  document.querySelector(`#liste-symboles .symbole-item[data-sym="${symboleActif}"]`)?.scrollIntoView({ block: 'center' });
+  rafraichirEtat(`Symbole choisi : ${symboleParId[symboleActif].libelle}. Cliquez sur le plan pour le poser.`);
+}, true);
 $('#recherche-symbole').addEventListener('input', (ev) => construirePalette(ev.target.value));
 svg.addEventListener('dragover', (ev) => { if (etage()) { ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; } });
 svg.addEventListener('drop', (ev) => {
