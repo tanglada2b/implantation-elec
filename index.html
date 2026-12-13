@@ -14,7 +14,7 @@
     <div class="groupe">
       <strong class="titre-app">⚡ Implantation</strong>
       <button id="btn-nouveau" title="Nouveau projet">Nouveau</button>
-      <button id="btn-ouvrir" title="Ouvrir un projet (.implantation)">Ouvrir</button>
+      <button id="btn-ouvrir" title="Ouvrir un projet (.implantation), ou un plan PDF / image">Ouvrir</button>
       <button id="btn-enregistrer" title="Enregistrer (Ctrl+S)">Enregistrer</button>
       <button id="btn-imprimer" title="Imprimer ou créer un PDF (Ctrl+P)">Imprimer / PDF</button>
     </div>
@@ -81,7 +81,7 @@
   </main>
 
   <input type="file" id="fichier-plan" accept="application/pdf,image/*" hidden>
-  <input type="file" id="fichier-projet" accept=".implantation,.json,application/json" hidden>
+  <input type="file" id="fichier-projet" accept=".implantation,.json,application/json,application/pdf,image/*" hidden>
   <div id="zone-impression"></div>
 
   <script type="module" src="js/app.js"></script>

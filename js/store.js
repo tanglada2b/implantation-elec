@@ -60,6 +60,30 @@ export async function enregistrerFichier(contenu, nomPropose, sousUnAutreNom = f
   return nomPropose;
 }
 
+// Choisir un fichier à ouvrir : projet .implantation, ou plan PDF / image
+let poigneeChoisie = null;
+export async function choisirFichier(inputSecours) {
+  poigneeChoisie = null;
+  if (window.showOpenFilePicker) {
+    const [h] = await window.showOpenFilePicker({
+      types: [{ description: 'Projet ou plan (PDF, image)', accept: { 'application/json': ['.implantation'], 'application/pdf': ['.pdf'], 'image/*': ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp'] } }],
+      multiple: false,
+    });
+    poigneeChoisie = h;
+    return h.getFile();
+  }
+  return new Promise((ok, ko) => {
+    inputSecours.onchange = () => {
+      const f = inputSecours.files[0];
+      inputSecours.value = '';
+      f ? ok(f) : ko(new Error('annulé'));
+    };
+    inputSecours.click();
+  });
+}
+// Le fichier choisi était un projet : « Enregistrer » écrira dedans
+export function retenirFichier() { if (poigneeChoisie) poignee = poigneeChoisie; }
+
 export async function ouvrirFichier(inputSecours) {
   if (window.showOpenFilePicker) {
     const [h] = await window.showOpenFilePicker({ types: [TYPE_FICHIER], multiple: false });

@@ -800,9 +800,16 @@ async function lireImage(fichier) {
 
 function choisirPlan(etageExistant = null) {
   const input = $('#fichier-plan');
-  input.onchange = async () => {
+  input.onchange = () => {
     const f = input.files[0]; input.value = '';
-    if (!f) return;
+    if (f) importerPlanFichier(f, etageExistant);
+  };
+  input.click();
+}
+
+const estPlan = (f) => /\.(pdf|png|jpe?g|gif|bmp|webp|tiff?)$/i.test(f.name) || f.type === 'application/pdf' || f.type.startsWith('image/');
+
+async function importerPlanFichier(f, etageExistant = null) {
     try {
       const im = await lireImage(f);
       memoriser();
@@ -825,8 +832,6 @@ function choisirPlan(etageExistant = null) {
       console.error(e); alert('Impossible de lire ce fichier : ' + e.message);
       rafraichirEtat();
     }
-  };
-  input.click();
 }
 function mettreAEchelle(o, k) {
   if (o.type === 'symbole' || o.type === 'texte' || o.type === 'legende') { o.x *= k; o.y *= k; }
@@ -883,7 +888,11 @@ async function enregistrer(sousUnAutreNom = false) {
 }
 async function ouvrir() {
   try {
-    const d = await store.ouvrirFichier($('#fichier-projet'));
+    const f = await store.choisirFichier($('#fichier-projet'));
+    if (estPlan(f)) { await importerPlanFichier(f); return; } // un PDF ou une image : on l'ajoute comme plan
+    let d;
+    try { d = JSON.parse(await f.text()); } catch { throw new Error('ce fichier n\'est ni un projet d\'implantation, ni un PDF, ni une image'); }
+    store.retenirFichier();
     if (d.format !== 'implantation') throw new Error('ce fichier n\'est pas un projet d\'implantation');
     images = d.images || {}; delete d.images;
     if (fusionnerPerso(d.symbolesPerso)) construirePalette(); delete d.symbolesPerso;
