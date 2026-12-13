@@ -1,0 +1,77 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font-family: "Segoe UI", Arial, sans-serif; font-size: 14px; color: #1d232a; }
+body { display: flex; flex-direction: column; background: #e9edf1; }
+
+#barre { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; padding: 6px 10px; background: #1f5f8b; color: #fff; }
+#barre .groupe { display: flex; gap: 4px; align-items: center; }
+.titre-app { margin-right: 8px; font-size: 15px; }
+#barre button, #barre select { font: inherit; border: 1px solid #ffffff55; background: #ffffff1a; color: #fff; border-radius: 4px; padding: 4px 8px; cursor: pointer; }
+#barre select option { color: #000; }
+#barre button:hover { background: #ffffff33; }
+#barre button.actif { background: #fff; color: #1f5f8b; font-weight: 600; }
+.petit { font-size: 12px; }
+
+main { flex: 1; display: flex; min-height: 0; }
+
+#palette { width: 210px; background: #fff; border-right: 1px solid #ccd3da; display: flex; flex-direction: column; }
+#recherche-symbole { margin: 8px; padding: 5px 8px; border: 1px solid #ccd3da; border-radius: 4px; font: inherit; }
+#liste-symboles { overflow-y: auto; flex: 1; padding: 0 6px 10px; }
+#liste-symboles h4 { margin: 10px 2px 4px; font-size: 12px; text-transform: uppercase; color: #5b6772; letter-spacing: .03em; }
+.symbole-item { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 4px; cursor: grab; user-select: none; }
+.symbole-item:hover { background: #eef4f9; }
+.symbole-item.actif { background: #d6e8f5; outline: 1px solid #1f5f8b; }
+.symbole-item span { font-size: 13px; line-height: 1.15; }
+
+#zone { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+#onglets-etages { display: flex; gap: 2px; padding: 6px 8px 0; background: #e9edf1; flex-wrap: wrap; }
+.onglet { padding: 5px 12px; border: 1px solid #ccd3da; border-bottom: none; border-radius: 6px 6px 0 0; background: #f6f8fa; cursor: pointer; }
+.onglet.actif { background: #fff; font-weight: 600; }
+.onglet.ajout { background: transparent; border-style: dashed; color: #1f5f8b; }
+#cadre-plan { flex: 1; position: relative; background: #fff; border-top: 1px solid #ccd3da; overflow: hidden; }
+#plan { width: 100%; height: 100%; display: block; touch-action: none; background: #f2f4f6; }
+#plan.outil-gaine, #plan.outil-cote, #plan.outil-echelle, #plan.outil-symbole, #plan.outil-texte { cursor: crosshair; }
+#plan.panoramique { cursor: grabbing; }
+#etat { padding: 3px 10px; font-size: 12px; color: #4a5660; background: #f6f8fa; border-top: 1px solid #ccd3da; min-height: 22px; }
+
+.vide { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; color: #4a5660; }
+.vide button { font: inherit; padding: 6px 14px; border-radius: 4px; border: 1px solid #1f5f8b; background: #1f5f8b; color: #fff; cursor: pointer; }
+.vide button#btn-feuille-blanche { background: #fff; color: #1f5f8b; }
+.cache { display: none !important; }
+
+#proprietes { width: 250px; background: #fff; border-left: 1px solid #ccd3da; padding: 4px 12px 16px; overflow-y: auto; }
+#proprietes h3 { margin: 14px 0 6px; font-size: 13px; text-transform: uppercase; color: #1f5f8b; letter-spacing: .03em; }
+#proprietes label { display: block; font-size: 12px; color: #4a5660; margin-bottom: 6px; }
+#proprietes input, #proprietes select, #proprietes textarea { display: block; width: 100%; font: inherit; padding: 4px 6px; border: 1px solid #ccd3da; border-radius: 4px; margin-top: 2px; color: #1d232a; }
+#proprietes button { font: inherit; padding: 4px 10px; border: 1px solid #ccd3da; border-radius: 4px; background: #f6f8fa; cursor: pointer; margin: 2px 4px 2px 0; }
+#proprietes button.danger { color: #b42318; border-color: #f0b4ae; }
+table.comptage { width: 100%; border-collapse: collapse; font-size: 12px; }
+table.comptage td { padding: 2px 4px; border-bottom: 1px solid #eef0f2; }
+table.comptage td.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+table.comptage tr.titre td { font-weight: 600; color: #5b6772; padding-top: 8px; }
+
+/* Éléments du plan */
+.symbole { cursor: move; }
+.selectionne .contour-sel { display: block; }
+.contour-sel { display: none; fill: none; stroke: #1e88e5; stroke-dasharray: 6 4; }
+.poignee { fill: #fff; stroke: #1e88e5; cursor: pointer; }
+.gaine-touche { stroke: transparent; fill: none; cursor: pointer; }
+.selectionne .gaine-trait { filter: drop-shadow(0 0 3px #1e88e5); }
+.texte-plan { cursor: move; font-family: Arial, sans-serif; }
+
+/* Impression */
+#zone-impression { display: none; }
+@media print {
+  @page { size: A4 landscape; margin: 8mm; }
+  body > *:not(#zone-impression) { display: none !important; }
+  body { background: #fff; display: block; }
+  #zone-impression { display: block; }
+  .page { page-break-after: always; break-after: page; height: 190mm; display: flex; flex-direction: column; }
+  .page:last-child { page-break-after: auto; break-after: auto; }
+  .page svg { flex: 1; width: 100%; min-height: 0; }
+  .cartouche { display: flex; justify-content: space-between; border: 1.5px solid #000; padding: 4px 8px; font-size: 11px; margin-top: 4px; }
+  .cartouche b { font-size: 13px; }
+  .page h2 { margin: 0 0 6px; font-size: 16px; }
+  .page table { border-collapse: collapse; font-size: 11px; width: 60%; }
+  .page td, .page th { border: 1px solid #999; padding: 2px 6px; text-align: left; }
+  .page td.n { text-align: right; }
+}
