@@ -1,6 +1,7 @@
 import { SYMBOLES, CATEGORIES, symboleParId, svgIcone } from './symbols.js';
 import { FAMILLES_GAINE, TYPES_GAINE, PARAMETRES_DEFAUT } from './catalog.js';
 import * as store from './store.js';
+import { ouvrirEditeur, chargerPerso, fusionnerPerso, symbolesPerso } from './editeur.js';
 
 // ---------------------------------------------------------------- état
 const $ = (s) => document.querySelector(s);
@@ -329,6 +330,7 @@ function rafraichirSelection() {
       <label>Repère / note (affiché sur le plan)<input id="s-repere" value="${esc(o.repere || '')}" placeholder="ex. 1.10 m, C3…"></label>
       <label>Rotation (°)<input id="s-rot" type="number" step="15" value="${o.rot || 0}"></label>
       <label>Taille (×)<input id="s-taille" type="number" step="0.1" min="0.2" value="${o.taille || 1}"></label>
+      <button id="s-modifier" type="button">Modifier le dessin de ce symbole</button>
       ${symboleParId[o.sym]?.aide ? `<p class="petit">${esc(symboleParId[o.sym].aide)}</p>` : ''}`;
   } else if (o.type === 'gaine') {
     h = `<label>Pose<select id="g-pose">${optionsSelect(Object.entries(TYPES_GAINE).map(([k, t]) => [k, t.libelle]), o.pose)}</select></label>
@@ -358,6 +360,7 @@ function rafraichirSelection() {
 
   const lier = (sel, fn, ev = 'change') => { const el = $(sel); if (el) el.addEventListener(ev, (e) => { memoriser(); fn(e.target.value); rendu(); rafraichirComptage(); }); };
   lier('#s-sym', v => o.sym = v);
+  const bm = $('#s-modifier'); if (bm) bm.onclick = () => editerSymbole(symboleParId[o.sym]?.id || o.sym);
   lier('#s-repere', v => o.repere = v);
   lier('#s-rot', v => o.rot = Number(v) || 0);
   lier('#s-taille', v => o.taille = Math.max(0.2, Number(v) || 1));
@@ -438,15 +441,28 @@ function construirePalette(filtre = '') {
   const f = filtre.trim().toLowerCase();
   let h = '';
   for (const cat of CATEGORIES) {
-    const items = SYMBOLES.filter(s => s.cat === cat && (!f || s.libelle.toLowerCase().includes(f)));
+    const items = SYMBOLES.filter(s => s.cat === cat && !s.masque && (!f || s.libelle.toLowerCase().includes(f)));
     if (!items.length) continue;
-    h += `<h4>${cat}</h4>` + items.map(s => `<div class="symbole-item ${s.id === symboleActif && outil === 'symbole' ? 'actif' : ''}" draggable="true" data-sym="${s.id}" title="${esc(s.libelle)}">${svgIcone(s, 30)}<span>${esc(s.libelle)}</span></div>`).join('');
+    h += `<h4>${cat}</h4>` + items.map(s => `<div class="symbole-item ${s.id === symboleActif && outil === 'symbole' ? 'actif' : ''}" draggable="true" data-sym="${s.id}" title="${esc(s.libelle)} (double-clic pour modifier le dessin)">${svgIcone(s, 30)}<span>${esc(s.libelle)}</span><button class="modif-sym" data-modif="${s.id}" title="Modifier ce symbole">✎</button></div>`).join('');
   }
   const l = $('#liste-symboles'); const haut = l.scrollTop;
   l.innerHTML = h; l.scrollTop = haut;
 }
 
+function editerSymbole(id) {
+  ouvrirEditeur(id, (modifie, nouvelId) => {
+    if (!modifie) return;
+    construirePalette($('#recherche-symbole').value);
+    rendu(); rafraichirSelection(); rafraichirComptage(); sauverAuto();
+    rafraichirEtat(nouvelId ? 'Symbole enregistré. Il est dans la liste de gauche.' : 'Symbole mis à jour.');
+  });
+}
+$('#btn-nouveau-symbole').onclick = () => editerSymbole(null);
+$('#liste-symboles').addEventListener('dblclick', (ev) => {
+  const it = ev.target.closest('.symbole-item'); if (it) editerSymbole(it.dataset.sym);
+});
 $('#liste-symboles').addEventListener('click', (ev) => {
+  const m = ev.target.closest('.modif-sym'); if (m) { ev.stopPropagation(); editerSymbole(m.dataset.modif); return; }
   const it = ev.target.closest('.symbole-item'); if (!it) return;
   symboleActif = it.dataset.sym; choisirOutil('symbole');
 });
@@ -701,6 +717,7 @@ window.addEventListener('resize', rendu);
 
 // ---------------------------------------------------------------- clavier
 window.addEventListener('keydown', (ev) => {
+  if (document.body.classList.contains('edition-symbole')) return;
   const dansChamp = ev.target.closest('input, textarea, select');
   const ctrl = ev.ctrlKey || ev.metaKey;
   if (ctrl && ev.key.toLowerCase() === 's') { ev.preventDefault(); enregistrer(ev.shiftKey); return; }
@@ -860,7 +877,7 @@ function nomProposeFichier() { return `${projet.client || projet.nom || 'projet'
 
 async function enregistrer(sousUnAutreNom = false) {
   try {
-    const n = await store.enregistrerFichier({ ...projet, images }, nomProposeFichier(), sousUnAutreNom);
+    const n = await store.enregistrerFichier({ ...projet, images, symbolesPerso: symbolesPerso() }, nomProposeFichier(), sousUnAutreNom);
     rafraichirEtat(`Enregistré : ${n}`);
   } catch (e) { if (e.name !== 'AbortError') alert('Enregistrement impossible : ' + e.message); }
 }
@@ -869,6 +886,7 @@ async function ouvrir() {
     const d = await store.ouvrirFichier($('#fichier-projet'));
     if (d.format !== 'implantation') throw new Error('ce fichier n\'est pas un projet d\'implantation');
     images = d.images || {}; delete d.images;
+    if (fusionnerPerso(d.symbolesPerso)) construirePalette(); delete d.symbolesPerso;
     projet = { ...nouveauProjet(), ...d, parametres: { ...PARAMETRES_DEFAUT, ...(d.parametres || {}) } };
     historique.passe = []; historique.futur = []; selection = null;
     remplirSelectsGaine(); toutRafraichir(); ajusterVue(); sauverAuto();
@@ -926,6 +944,7 @@ $('#btn-imprimer').onclick = imprimer;
     if (d?.projet) { projet = { ...nouveauProjet(), ...d.projet, parametres: { ...PARAMETRES_DEFAUT, ...(d.projet.parametres || {}) } }; images = d.images || {}; }
   } catch (e) { console.warn(e); }
   if (!projet) projet = nouveauProjet();
+  await chargerPerso();
   remplirSelectsGaine();
   construirePalette();
   choisirOutil('select');

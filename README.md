@@ -15,7 +15,7 @@ Petite application (PWA) pour dessiner des implantations électriques sur un pla
 - Installable sur Windows depuis Chrome ou Edge, fonctionne hors ligne
 
 ## Raccourcis
-Flèches = déplacer le plan (ou la sélection) · + / - zoom · V sélection · G gaine · L liaison · T texte · M cote · E échelle · R tourner un symbole · Suppr effacer · Ctrl+Z / Ctrl+Y · Ctrl+D dupliquer · Ctrl+S enregistrer · Ctrl+P imprimer · molette = zoom · glisser dans le vide (ou clic droit / molette enfoncée) = se déplacer · Maj pendant une gaine = angle droit · Entrée ou double-clic = finir la gaine.
+Double-clic sur un symbole de la liste = modifier son dessin · Flèches = déplacer le plan (ou la sélection) · + / - zoom · V sélection · G gaine · L liaison · T texte · M cote · E échelle · R tourner un symbole · Suppr effacer · Ctrl+Z / Ctrl+Y · Ctrl+D dupliquer · Ctrl+S enregistrer · Ctrl+P imprimer · molette = zoom · glisser dans le vide (ou clic droit / molette enfoncée) = se déplacer · Maj pendant une gaine = angle droit · Entrée ou double-clic = finir la gaine.
 
 ## Technique
 HTML/CSS/JavaScript sans compilation. PDF lus avec [pdf.js](https://mozilla.github.io/pdf.js/) (licence Apache 2.0, dans `vendor/`).
