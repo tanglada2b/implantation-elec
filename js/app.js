@@ -69,15 +69,16 @@ function sauverAuto() {
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 function longueurPx(pts) { let l = 0; for (let i = 1; i < pts.length; i++) l += dist(pts[i - 1], pts[i]); return l; }
 function longueurGaine(g, e = etage()) {
-  const L = g.courbe ? longueurChemin(segmentsCourbe(g.pts, g.courbure ?? COURBURE)) : longueurPx(g.pts);
+  const L = g.courbe ? longueurChemin(segmentsCourbe(g.pts, g.courbure ?? COURBURE, g.arcs)) : longueurPx(g.pts);
   return L * echelle(e) + (Number(g.supplement) || 0);
 }
 
 // ---- tracés bombés (comme les gaines courbes de Sage)
 const COURBURE = 0.35;
 // Renvoie une liste de segments de Bézier cubiques [p0, c1, c2, p1]
-function segmentsCourbe(pts, c = COURBURE) {
+function segmentsCourbe(pts, c = COURBURE, arcs = false) {
   if (pts.length < 2) return [];
+  if (arcs && pts.length > 2) return pts.slice(1).flatMap((b, i) => segmentsCourbe([pts[i], b], c));
   if (pts.length === 2) {
     const [a, b] = pts, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, dx = b[0] - a[0], dy = b[1] - a[1];
     const q = [mx - dy * c, my + dx * c];
@@ -109,7 +110,7 @@ function longueurChemin(segs) {
   return L;
 }
 function cheminGaine(g) {
-  return g.courbe ? cheminSegments(segmentsCourbe(g.pts, g.courbure ?? COURBURE)) : 'M' + g.pts.map(p => p.join(' ')).join(' L');
+  return g.courbe ? cheminSegments(segmentsCourbe(g.pts, g.courbure ?? COURBURE, g.arcs)) : 'M' + g.pts.map(p => p.join(' ')).join(' L');
 }
 
 function versPlan(ev) {
@@ -339,7 +340,7 @@ function rafraichirSelection() {
       <label>Supplément de longueur (m)<input id="g-sup" type="number" step="0.1" min="0" value="${o.supplement || 0}"></label>
       <label>Libellé / circuit<input id="g-lib" value="${esc(o.libelle || '')}"></label>
       <label><input id="g-courbe" type="checkbox" style="display:inline;width:auto" ${o.courbe ? 'checked' : ''}> Tracé bombé (courbe)</label>
-      ${o.courbe ? `<label>Courbure${o.pts.length > 2 ? ' (gaines à 2 points)' : ''}<input id="g-courbure" type="range" min="-0.7" max="0.7" step="0.05" value="${o.courbure ?? COURBURE}"></label>` : ''}
+      ${o.courbe ? `<label>Courbure${o.pts.length > 2 && !o.arcs ? ' (clic droit sur la gaine pour l\'activer)' : ''}<input id="g-courbure" type="range" min="-0.7" max="0.7" step="0.05" value="${o.courbure ?? COURBURE}"></label>` : ''}
       <p><b>Longueur : ${nf(longueurGaine(o))} m</b></p>`;
   } else if (o.type === 'texte') {
     h = `<label>Texte<textarea id="t-texte" rows="3">${esc(o.texte)}</textarea></label>
@@ -590,8 +591,13 @@ svg.addEventListener('pointerdown', (ev) => {
     const o = document.elementsFromPoint(ev.clientX, ev.clientY).map(el => objet(el.closest?.('[data-id]')?.dataset.id)).find(x => x && (x.type === 'liaison' || x.type === 'gaine'));
     if (o) {
       memoriser();
-      if (o.type === 'gaine') o.courbe = true;
-      o.courbure = -(o.courbure ?? COURBURE);
+      if (o.type === 'gaine' && o.pts.length > 2 && !(o.courbe && o.arcs)) {
+        // gaine à plusieurs points : on passe en arcs (chaque tronçon bombé du même côté), puis on inverse aux clics suivants
+        o.courbe = true; o.arcs = true; o.courbure = -(o.courbure ?? COURBURE);
+      } else {
+        if (o.type === 'gaine') o.courbe = true;
+        o.courbure = -(o.courbure ?? COURBURE);
+      }
       selection = o.id; rendu(); rafraichirSelection(); sauverAuto();
       rafraichirEtat('Sens du bombé inversé.');
       return;

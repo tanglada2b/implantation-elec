@@ -28,10 +28,10 @@ main { flex: 1; display: flex; min-height: 0; }
 .onglet.actif { background: #fff; font-weight: 600; }
 .onglet.ajout { background: transparent; border-style: dashed; color: #1f5f8b; }
 #cadre-plan { flex: 1; position: relative; background: #fff; border-top: 1px solid #ccd3da; overflow: hidden; }
-#plan { width: 100%; height: 100%; display: block; touch-action: none; background: #f2f4f6; }
+#plan { user-select: none; width: 100%; height: 100%; display: block; touch-action: none; background: #f2f4f6; }
 #plan.outil-gaine, #plan.outil-cote, #plan.outil-echelle, #plan.outil-symbole, #plan.outil-texte { cursor: crosshair; }
 #plan.panoramique { cursor: grabbing; }
-#etat { padding: 3px 10px; font-size: 12px; color: #4a5660; background: #f6f8fa; border-top: 1px solid #ccd3da; min-height: 22px; }
+#etat { user-select: none; padding: 3px 10px; font-size: 12px; color: #4a5660; background: #f6f8fa; border-top: 1px solid #ccd3da; min-height: 22px; }
 
 .vide { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; color: #4a5660; }
 .vide button { font: inherit; padding: 6px 14px; border-radius: 4px; border: 1px solid #1f5f8b; background: #1f5f8b; color: #fff; cursor: pointer; }
