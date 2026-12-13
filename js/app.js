@@ -162,7 +162,7 @@ function dessinerObjets(e, pourImpression = false) {
   }
   const parId = Object.fromEntries(e.objets.map(o => [o.id, o]));
   for (const o of e.objets.filter(o => o.type === 'liaison')) {
-    const a = parId[o.a], b = parId[o.b]; if (!a || !b) continue;
+    const a = parId[o.a], b = o.pb ? { x: o.pb[0], y: o.pb[1] } : parId[o.b]; if (!a || !b) continue;
     const d = cheminLiaison([a.x, a.y], [b.x, b.y], o.courbure ?? COURBURE);
     html += `<g data-id="${o.id}" class="${o.id === selection && !pourImpression ? 'selectionne' : ''}">` +
       `<path class="gaine-trait" d="${d}" fill="none" stroke="${o.couleur || COULEUR_LIAISON}" stroke-width="${ep * 0.8}" stroke-dasharray="${ep * 3} ${ep * 2}" stroke-linecap="round"/>` +
@@ -207,7 +207,7 @@ function lignesLegende(e) {
   const lignes = symbolesUtilises(e).map(sy => ({ sym: sy, libelle: sy.libelle }));
   const poses = Object.keys(TYPES_GAINE).filter(k => e.objets.some(o => o.type === 'gaine' && o.pose === k));
   for (const k of poses) lignes.push({ trait: TYPES_GAINE[k], libelle: TYPES_GAINE[k].libelle });
-  if (e.objets.some(o => o.type === 'liaison')) lignes.push({ trait: { couleur: COULEUR_LIAISON, dash: '6 4' }, libelle: 'Gainage' });
+  if (e.objets.some(o => o.type === 'liaison')) lignes.push({ trait: { couleur: COULEUR_LIAISON, dash: '6 4' }, libelle: 'Liaison' });
   return lignes;
 }
 function dessinerLegende(e, o, pourImpression) {
@@ -347,7 +347,7 @@ function rafraichirSelection() {
       <label>Hauteur du texte (m)<input id="t-taille" type="number" step="0.05" min="0.05" value="${o.taille || 0.25}"></label>
       <label>Couleur<input id="t-couleur" type="color" value="${o.couleur || '#111111'}"></label>`;
   } else if (o.type === 'liaison') {
-    h = `<p>Gainage (pointillés) — clic droit dessus pour inverser le sens</p>
+    h = `<p>Liaison (pointillés) — clic droit dessus pour inverser le sens</p>
       <label>Courbure<input id="l-courbe" type="range" min="-0.6" max="0.6" step="0.05" value="${o.courbure ?? 0.3}"></label>`;
   } else if (o.type === 'legende') {
     h = `<p class="petit">Le cadre de légende se met à jour tout seul : il liste uniquement les symboles, gaines et gainages de cet étage. Glissez-le dans une zone vide du plan.</p>
@@ -420,11 +420,11 @@ function rafraichirEtat(msg) {
   const e = etage();
   const aides = {
     select: 'Cliquez un élément pour le sélectionner, glissez pour le déplacer. Flèches = déplacer le plan (ou l\'élément sélectionné), + / - ou molette = zoom.',
-    gaine: 'Cliquez pour poser les points de la gaine. Maj = angle droit. Double-clic ou Entrée pour finir, Échap pour annuler, Retour arrière = dernier point.',
+    gaine: 'Gainage : cliquez pour poser les points. Maj = angle droit. Double-clic ou Entrée pour finir, Échap pour annuler, Retour arrière = dernier point.',
     symbole: `Cliquez sur le plan pour poser « ${symboleParId[symboleActif]?.libelle || ''} » (R pour tourner après la pose). Échap pour arrêter.`,
     texte: 'Cliquez à l\'endroit du texte.',
     cote: 'Cliquez le début puis la fin de la cote.',
-    liaison: 'Cliquez la commande puis chaque point lumineux à relier (les clics s\'enchaînent : spot → spot). Double-clic, clic dans le vide ou Échap pour finir. Clic droit sur un gainage = inverser son sens.',
+    liaison: 'Cliquez la commande puis chaque point lumineux à relier (les clics s\'enchaînent : spot → spot). Double-clic (sur un symbole ou dans le vide) ou Échap pour finir. Clic droit sur une liaison = inverser son sens.',
     legende: 'Cliquez dans une zone vide du plan pour placer le cadre de légende.',
     echelle: 'Cliquez les deux extrémités d\'une longueur connue (ex. un mur coté), puis saisissez sa vraie longueur.',
   };
@@ -615,7 +615,7 @@ svg.addEventListener('pointerdown', (ev) => {
   const maintenant = performance.now();
   const double = dernierClic && maintenant - dernierClic.t < 450 && Math.hypot(ev.clientX - dernierClic.x, ev.clientY - dernierClic.y) < 8;
   dernierClic = double ? null : { t: maintenant, x: ev.clientX, y: ev.clientY };
-  if (double && enCours && (outil === 'gaine' || outil === 'liaison')) { finirParDoubleClic(); return; }
+  if (double && enCours && (outil === 'gaine' || outil === 'liaison')) { finirParDoubleClic(ev); return; }
 
   if (outil === 'select') {
     const cible = ev.target.closest('[data-id]');
@@ -634,7 +634,7 @@ svg.addEventListener('pointerdown', (ev) => {
   if (outil === 'symbole' && symboleActif) { poserSymbole(symboleActif, p); return; }
   if (outil === 'liaison') {
     const sym = symboleSous(ev, p);
-    if (!sym) { enCours = null; rendu(); rafraichirEtat(); return; }
+    if (!sym) return; // clic dans le vide : rien (double-clic = finir la liaison à cet endroit)
     if (enCours?.type === 'liaison' && enCours.depart !== sym.id) {
       memoriser();
       const o = { id: uid(), type: 'liaison', a: enCours.depart, b: sym.id, courbure: COURBURE };
@@ -732,9 +732,17 @@ svg.addEventListener('pointerup', (ev) => {
 });
 
 let dernierClic = null;
-function finirParDoubleClic() {
-  if (outil === 'gaine') { terminerTrace(); rafraichirEtat('Gaine terminée.'); }
-  else { enCours = null; rendu(); rafraichirEtat('Gainage terminé.'); }
+function finirParDoubleClic(ev) {
+  if (outil === 'gaine') { terminerTrace(); rafraichirEtat('Gainage terminé.'); return; }
+  // liaison : double-clic dans le vide = la liaison s'arrête à cet endroit
+  if (ev && enCours?.depart && etage()) {
+    const p = versPlan(ev);
+    if (!symboleSous(ev, p)) {
+      memoriser();
+      etage().objets.unshift({ id: uid(), type: 'liaison', a: enCours.depart, pb: p, courbure: COURBURE });
+    }
+  }
+  enCours = null; rendu(); rafraichirEtat('Liaison terminée.');
 }
 svg.addEventListener('dblclick', (ev) => {
   if ((outil === 'gaine' || outil === 'liaison') && enCours) { finirParDoubleClic(); return; }
@@ -899,6 +907,7 @@ function mettreAEchelle(o, k) {
   if (o.type === 'symbole' || o.type === 'texte' || o.type === 'legende') { o.x *= k; o.y *= k; }
   if (o.type === 'gaine') o.pts = o.pts.map(p => [p[0] * k, p[1] * k]);
   if (o.type === 'cote') { o.a = o.a.map(v => v * k); o.b = o.b.map(v => v * k); }
+  if (o.type === 'liaison' && o.pb) o.pb = o.pb.map(v => v * k);
 }
 function nettoyerImages() {
   const utilisees = new Set(projet.etages.map(e => e.fond).filter(Boolean));
