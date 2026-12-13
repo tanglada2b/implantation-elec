@@ -82,8 +82,10 @@ table.comptage tr.titre td { font-weight: 600; color: #5b6772; padding-top: 8px;
 .symbole-item { position: relative; }
 .modif-sym { display: none; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 1px solid #ccd3da; background: #fff; border-radius: 4px; cursor: pointer; font-size: 13px; padding: 1px 5px; }
 .symbole-item:hover .modif-sym { display: block; }
-#btn-nouveau-symbole { margin: 8px 8px 0; padding: 5px 8px; font: inherit; border: 1px dashed #1f5f8b; color: #1f5f8b; background: #fff; border-radius: 4px; cursor: pointer; }
-#btn-nouveau-symbole:hover { background: #eef4f9; }
+#boutons-symboles { display: flex; gap: 6px; margin: 8px 8px 0; }
+#boutons-symboles button { flex: 1; padding: 5px 6px; font: inherit; font-weight: 600; border: 1px solid #1f5f8b; color: #1f5f8b; background: #fff; border-radius: 4px; cursor: pointer; }
+#boutons-symboles button:hover { background: #eef4f9; }
+.symbole-item.actif .modif-sym { display: block; }
 
 /* éditeur de symboles */
 #editeur-symbole { position: fixed; inset: 0; background: #0006; display: flex; align-items: center; justify-content: center; z-index: 50; }

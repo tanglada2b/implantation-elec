@@ -463,6 +463,12 @@ function editerSymbole(id) {
   });
 }
 $('#btn-nouveau-symbole').onclick = () => editerSymbole(null);
+$('#btn-modifier-symbole').onclick = () => {
+  const o = objet(selection);
+  const id = o?.type === 'symbole' ? (symboleParId[o.sym]?.id || o.sym) : symboleActif;
+  if (!id) { alert('Cliquez d\'abord sur un symbole dans la liste (ou sur le plan), puis sur « Modifier ».'); return; }
+  editerSymbole(id);
+};
 $('#liste-symboles').addEventListener('dblclick', (ev) => {
   const it = ev.target.closest('.symbole-item'); if (it) editerSymbole(it.dataset.sym);
 });
