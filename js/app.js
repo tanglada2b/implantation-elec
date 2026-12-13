@@ -116,11 +116,19 @@ function dessinerObjets(e, pourImpression = false) {
       `<line x1="${o.a[0]}" y1="${o.a[1]}" x2="${o.b[0]}" y2="${o.b[1]}" stroke="transparent" stroke-width="${14 / vue.k}"/>` +
       `<text x="${mx}" y="${my}" dy="${-fs * 0.3}" transform="rotate(${ang} ${mx} ${my})" text-anchor="middle" font-size="${fs}" fill="#c0392b" font-family="Arial">${nf(L)} m</text></g>`;
   }
+  const parId = Object.fromEntries(e.objets.map(o => [o.id, o]));
+  for (const o of e.objets.filter(o => o.type === 'liaison')) {
+    const a = parId[o.a], b = parId[o.b]; if (!a || !b) continue;
+    const d = cheminLiaison([a.x, a.y], [b.x, b.y], o.courbure ?? 0.3);
+    html += `<g data-id="${o.id}" class="${o.id === selection && !pourImpression ? 'selectionne' : ''}">` +
+      `<path class="gaine-trait" d="${d}" fill="none" stroke="${o.couleur || COULEUR_LIAISON}" stroke-width="${ep * 0.8}" stroke-dasharray="${ep * 3} ${ep * 2}" stroke-linecap="round"/>` +
+      (pourImpression ? '' : `<path class="gaine-touche" d="${d}" stroke-width="${Math.max(ep * 4, 12 / vue.k)}"/>`) + '</g>';
+  }
   for (const o of e.objets.filter(o => o.type === 'symbole')) {
     const s = symboleParId[o.sym]; if (!s) continue;
     const t = (projet.parametres.tailleSymbole / m) * (o.taille || 1);
     const k = t / 100;
-    html += `<g data-id="${o.id}" class="symbole ${o.id === selection && !pourImpression ? 'selectionne' : ''}" transform="translate(${o.x} ${o.y}) rotate(${o.rot || 0}) scale(${k})" style="color:${o.couleur || '#111'}">` +
+    html += `<g data-id="${o.id}" class="symbole ${o.id === selection && !pourImpression ? 'selectionne' : ''}" transform="translate(${o.x} ${o.y}) rotate(${o.rot || 0}) scale(${k})" style="color:${o.couleur || s.couleur || '#111'}">` +
       `<rect x="-50" y="-50" width="100" height="100" fill="#fff" fill-opacity="${pourImpression ? 0 : 0.01}"/>` + s.svg +
       `<rect class="contour-sel" x="-56" y="-56" width="112" height="112" stroke-width="${2 / (vue.k * k)}"/></g>`;
     if (o.repere) {
@@ -128,6 +136,7 @@ function dessinerObjets(e, pourImpression = false) {
       html += `<text x="${o.x + t * 0.55}" y="${o.y - t * 0.45}" font-size="${fs}" font-family="Arial" fill="#111" pointer-events="none">${esc(o.repere)}</text>`;
     }
   }
+  for (const o of e.objets.filter(o => o.type === 'legende')) html += dessinerLegende(e, o, pourImpression);
   for (const o of e.objets.filter(o => o.type === 'texte')) {
     const fs = (o.taille || 0.25) / m;
     const lignes = String(o.texte).split('\n');
@@ -135,6 +144,38 @@ function dessinerObjets(e, pourImpression = false) {
       lignes.map((l, i) => `<tspan x="${o.x}" dy="${i ? '1.2em' : 0}">${esc(l)}</tspan>`).join('') + '</text>';
   }
   return html;
+}
+
+const COULEUR_LIAISON = '#b0308f';
+function cheminLiaison(a, b, c) {
+  const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  return `M${a[0]} ${a[1]} Q${mx - dy * c} ${my + dx * c} ${b[0]} ${b[1]}`;
+}
+
+// Cadre de légende : liste uniquement les symboles utilisés sur l'étage
+function symbolesUtilises(e) {
+  const ids = [...new Set(e.objets.filter(o => o.type === 'symbole').map(o => o.sym))].filter(id => symboleParId[id]);
+  const ordre = Object.fromEntries(SYMBOLES.map((s, i) => [s.id, i]));
+  return ids.sort((a, b) => ordre[a] - ordre[b]).map(id => symboleParId[id]);
+}
+function dessinerLegende(e, o, pourImpression) {
+  const m = e.echelle || 0.01;
+  const t = (projet.parametres.tailleSymbole / m) * (o.taille || 1);
+  const syms = symbolesUtilises(e);
+  const ligne = t * 1.25, pad = t * 0.5, fs = t * 0.62;
+  const largeur = pad * 2 + t * 1.3 + fs * 0.55 * Math.max(8, ...syms.map(s => s.libelle.length));
+  const hauteur = pad * 2 + Math.max(1, syms.length) * ligne;
+  let h = `<g data-id="${o.id}" class="symbole ${o.id === selection && !pourImpression ? 'selectionne' : ''}" transform="translate(${o.x} ${o.y})">` +
+    `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="#fff" stroke="#111" stroke-width="${Math.max(1, t * 0.04)}"/>` +
+    `<rect class="contour-sel" x="${-t * 0.2}" y="${-t * 0.2}" width="${largeur + t * 0.4}" height="${hauteur + t * 0.4}" stroke-width="${2 / vue.k}"/>`;
+  if (!syms.length) h += `<text x="${pad}" y="${pad + ligne * 0.65}" font-size="${fs}" font-family="Arial" fill="#888">Légende (vide)</text>`;
+  syms.forEach((s, i) => {
+    const cy = pad + ligne * i + ligne / 2;
+    h += `<g transform="translate(${pad + t / 2} ${cy}) scale(${t / 110})" style="color:${s.couleur || '#111'}">${s.svg}</g>` +
+      `<text x="${pad + t * 1.3}" y="${cy + fs * 0.35}" font-size="${fs}" font-family="Arial" fill="#111">${esc(s.libelle)}</text>`;
+  });
+  return h + '</g>';
 }
 
 function defsSvg() {
@@ -162,7 +203,7 @@ function rendu() {
   // tracé en cours
   if (enCours && souris) {
     const pts = [...enCours.pts, enCours.apercu || souris];
-    const couleur = enCours.type === 'gaine' ? TYPES_GAINE[$('#sel-type-gaine').value].couleur : '#c0392b';
+    const couleur = enCours.type === 'gaine' ? TYPES_GAINE[$('#sel-type-gaine').value].couleur : enCours.type === 'liaison' ? COULEUR_LIAISON : '#c0392b';
     html += `<polyline points="${pts.map(p => p.join(',')).join(' ')}" fill="none" stroke="${couleur}" stroke-width="${2.5 / vue.k}" stroke-dasharray="${6 / vue.k} ${4 / vue.k}"/>`;
     pts.forEach(p => { html += `<circle cx="${p[0]}" cy="${p[1]}" r="${3 / vue.k}" fill="${couleur}"/>`; });
   }
@@ -226,7 +267,8 @@ function rafraichirSelection() {
       <label>Repère / note (affiché sur le plan)<input id="s-repere" value="${esc(o.repere || '')}" placeholder="ex. 1.10 m, C3…"></label>
       <label>Rotation (°)<input id="s-rot" type="number" step="15" value="${o.rot || 0}"></label>
       <label>Taille (×)<input id="s-taille" type="number" step="0.1" min="0.2" value="${o.taille || 1}"></label>
-      <label>Couleur<input id="s-couleur" type="color" value="${o.couleur || '#111111'}"></label>`;
+      <label>Couleur<input id="s-couleur" type="color" value="${o.couleur || symboleParId[o.sym]?.couleur || '#111111'}"></label>
+      ${symboleParId[o.sym]?.aide ? `<p class="petit">${esc(symboleParId[o.sym].aide)}</p>` : ''}`;
   } else if (o.type === 'gaine') {
     h = `<label>Pose<select id="g-pose">${optionsSelect(Object.entries(TYPES_GAINE).map(([k, t]) => [k, t.libelle]), o.pose)}</select></label>
       <label>Famille<select id="g-famille">${optionsSelect(Object.keys(FAMILLES_GAINE).map(f => [f, f]), o.famille)}</select></label>
@@ -238,6 +280,12 @@ function rafraichirSelection() {
     h = `<label>Texte<textarea id="t-texte" rows="3">${esc(o.texte)}</textarea></label>
       <label>Hauteur du texte (m)<input id="t-taille" type="number" step="0.05" min="0.05" value="${o.taille || 0.25}"></label>
       <label>Couleur<input id="t-couleur" type="color" value="${o.couleur || '#111111'}"></label>`;
+  } else if (o.type === 'liaison') {
+    h = `<p>Liaison (pointillés)</p>
+      <label>Courbure<input id="l-courbe" type="range" min="-0.6" max="0.6" step="0.05" value="${o.courbure ?? 0.3}"></label>`;
+  } else if (o.type === 'legende') {
+    h = `<p>Cadre de légende : il se met à jour tout seul avec les symboles de l'étage.</p>
+      <label>Taille (×)<input id="lg-taille" type="number" step="0.1" min="0.3" value="${o.taille || 1}"></label>`;
   } else if (o.type === 'cote') {
     h = `<p><b>Cote : ${nf(dist(o.a, o.b) * echelle())} m</b></p>`;
   }
@@ -258,6 +306,8 @@ function rafraichirSelection() {
   lier('#t-texte', v => o.texte = v);
   lier('#t-taille', v => o.taille = Math.max(0.05, Number(v) || 0.25));
   lier('#t-couleur', v => o.couleur = v);
+  lier('#l-courbe', v => o.courbure = Number(v));
+  lier('#lg-taille', v => o.taille = Math.max(0.3, Number(v) || 1));
   $('#o-supprimer').onclick = supprimerSelection;
   $('#o-dupliquer').onclick = dupliquerSelection;
 }
@@ -304,6 +354,8 @@ function rafraichirEtat(msg) {
     symbole: `Cliquez sur le plan pour poser « ${symboleParId[symboleActif]?.libelle || ''} » (R pour tourner après la pose). Échap pour arrêter.`,
     texte: 'Cliquez à l\'endroit du texte.',
     cote: 'Cliquez le début puis la fin de la cote.',
+    liaison: 'Cliquez la commande puis chaque point lumineux à relier (les clics s\'enchaînent : spot → spot). Clic dans le vide ou Échap pour finir.',
+    legende: 'Cliquez dans une zone vide du plan pour placer le cadre de légende.',
     echelle: 'Cliquez les deux extrémités d\'une longueur connue (ex. un mur coté), puis saisissez sa vraie longueur.',
   };
   const fichier = store.nomFichier();
@@ -392,12 +444,12 @@ function terminerTrace() {
 function supprimerSelection() {
   const e = etage(); if (!e || !selection) return;
   memoriser();
-  e.objets = e.objets.filter(o => o.id !== selection);
+  e.objets = e.objets.filter(o => o.id !== selection && !(o.type === 'liaison' && (o.a === selection || o.b === selection)));
   selection = null; rendu(); rafraichirSelection(); rafraichirComptage();
 }
 
 function dupliquerSelection() {
-  const o = objet(selection); if (!o) return;
+  const o = objet(selection); if (!o || o.type === 'liaison' || o.type === 'legende') return;
   memoriser();
   const c = JSON.parse(JSON.stringify(o)); c.id = uid();
   deplacer(c, 20 / vue.k, 20 / vue.k);
@@ -406,7 +458,7 @@ function dupliquerSelection() {
 }
 
 function deplacer(o, dx, dy) {
-  if (o.type === 'symbole' || o.type === 'texte') { o.x += dx; o.y += dy; }
+  if (o.type === 'symbole' || o.type === 'texte' || o.type === 'legende') { o.x += dx; o.y += dy; }
   else if (o.type === 'gaine') o.pts = o.pts.map(p => [p[0] + dx, p[1] + dy]);
   else if (o.type === 'cote') { o.a = [o.a[0] + dx, o.a[1] + dy]; o.b = [o.b[0] + dx, o.b[1] + dy]; }
 }
@@ -437,6 +489,23 @@ svg.addEventListener('pointerdown', (ev) => {
     return;
   }
   if (outil === 'symbole' && symboleActif) { poserSymbole(symboleActif, p); return; }
+  if (outil === 'liaison') {
+    const sym = symboleSous(ev, p);
+    if (!sym) { enCours = null; rendu(); rafraichirEtat(); return; }
+    if (enCours?.type === 'liaison' && enCours.depart !== sym.id) {
+      memoriser();
+      const o = { id: uid(), type: 'liaison', a: enCours.depart, b: sym.id, courbure: 0.3 };
+      etage().objets.unshift(o);
+    }
+    enCours = { type: 'liaison', depart: sym.id, pts: [[sym.x, sym.y]] };
+    rendu(); return;
+  }
+  if (outil === 'legende') {
+    memoriser();
+    let o = etage().objets.find(x => x.type === 'legende');
+    if (o) { o.x = p[0]; o.y = p[1]; } else { o = { id: uid(), type: 'legende', x: p[0], y: p[1] }; etage().objets.push(o); }
+    selection = o.id; choisirOutil('select'); rafraichirSelection(); return;
+  }
   if (outil === 'texte') {
     const t = prompt('Texte à placer :'); if (!t) return;
     memoriser();
@@ -452,6 +521,16 @@ svg.addEventListener('pointerdown', (ev) => {
     rendu();
   }
 });
+
+function symboleSous(ev, p) {
+  const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-id]');
+  const o = el && objet(el.dataset.id);
+  if (o?.type === 'symbole') return o;
+  // sinon, le symbole le plus proche (tolérance : taille du symbole)
+  let best = null, bd = tailleSymbolePx() * 0.8;
+  for (const x of etage().objets) if (x.type === 'symbole') { const d = dist(p, [x.x, x.y]); if (d < bd) { bd = d; best = x; } }
+  return best;
+}
 
 function finirDeuxPoints() {
   const [a, b] = enCours.pts; const type = enCours.type; enCours = null;
@@ -489,7 +568,7 @@ svg.addEventListener('pointermove', (ev) => {
     let q = enCours.type === 'gaine' ? accrocher(p) : p;
     if (ev.shiftKey && enCours.pts.length) q = orthogonal(enCours.pts[enCours.pts.length - 1], q);
     enCours.apercu = q;
-    if (enCours.pts.length) {
+    if (enCours.pts.length && enCours.type !== 'liaison') {
       const L = (longueurPx([...enCours.pts, q])) * echelle();
       rafraichirEtat(`Longueur : ${nf(L)} m`);
     }
@@ -574,7 +653,7 @@ window.addEventListener('keydown', (ev) => {
   }
   const k = ev.key.toLowerCase();
   if (k === 'r' && o?.type === 'symbole') { memoriser(); o.rot = ((o.rot || 0) + (ev.shiftKey ? -45 : 45) + 360) % 360; rendu(); rafraichirSelection(); return; }
-  const raccourcis = { v: 'select', g: 'gaine', t: 'texte', m: 'cote', e: 'echelle' };
+  const raccourcis = { v: 'select', g: 'gaine', l: 'liaison', t: 'texte', m: 'cote', e: 'echelle' };
   if (raccourcis[k]) choisirOutil(raccourcis[k]);
 });
 window.addEventListener('keyup', (ev) => { if (ev.key === ' ') espace = false; });
@@ -643,7 +722,7 @@ function choisirPlan(etageExistant = null) {
   input.click();
 }
 function mettreAEchelle(o, k) {
-  if (o.type === 'symbole' || o.type === 'texte') { o.x *= k; o.y *= k; }
+  if (o.type === 'symbole' || o.type === 'texte' || o.type === 'legende') { o.x *= k; o.y *= k; }
   if (o.type === 'gaine') o.pts = o.pts.map(p => [p[0] * k, p[1] * k]);
   if (o.type === 'cote') { o.a = o.a.map(v => v * k); o.b = o.b.map(v => v * k); }
 }
@@ -683,7 +762,11 @@ $('#btn-feuille-blanche').onclick = feuilleBlanche;
   $('#p-' + ch).addEventListener('change', (ev) => { memoriser(); projet[ch] = ev.target.value; rafraichirProjet(); });
 });
 
-function nomProposeFichier() { return (projet.nom || 'projet').replace(/[\\/:*?"<>|]/g, '-') + '.implantation'; }
+function dateCourte(sep = '') {
+  const d = new Date(), z = (n) => String(n).padStart(2, '0');
+  return [z(d.getDate()), z(d.getMonth() + 1), z(d.getFullYear() % 100)].join(sep);
+}
+function nomProposeFichier() { return `${projet.client || projet.nom || 'projet'} ${dateCourte()}`.replace(/[\\/:*?"<>|]/g, '-') + '.implantation'; }
 
 async function enregistrer(sousUnAutreNom = false) {
   try {
@@ -715,14 +798,15 @@ $('#btn-retablir').onclick = retablir;
 // ---------------------------------------------------------------- impression
 function imprimer() {
   if (!projet.etages.length) { alert('Rien à imprimer.'); return; }
-  const date = new Date().toLocaleDateString('fr-FR');
+  const date = dateCourte(' ');
   const selAvant = selection; selection = null;
   let h = '';
   for (const e of projet.etages) {
     const fond = e.fond && images[e.fond] ? `<image href="${images[e.fond]}" x="0" y="0" width="${e.largeur}" height="${e.hauteur}" opacity="${e.opaciteFond ?? 0.8}"/>` : '';
     h += `<div class="page"><svg viewBox="0 0 ${e.largeur} ${e.hauteur}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">${defsSvg()}${fond}${dessinerObjets(e, true)}</svg>
-      <div class="cartouche"><div><b>${esc(projet.nom)}</b><br>${esc(projet.client)}${projet.adresse ? ' — ' + esc(projet.adresse) : ''}</div>
-      <div>Plan d'implantation électrique<br><b>${esc(e.nom)}</b></div><div>Date : ${date}<br>${e.echelle ? '' : 'Échelle non réglée'}</div></div>
+      <div class="cartouche"><div><b>${esc(projet.parametres.entreprise)}</b></div>
+      <div>Chantier : <b>${esc(projet.client || projet.nom)}</b>${projet.adresse ? '<br>' + esc(projet.adresse) : ''}</div>
+      <div><b>${esc(e.nom)}</b></div><div>Date : ${date}</div></div>
       ${legende(e)}</div>`;
   }
   // page de comptage
@@ -734,7 +818,7 @@ function imprimer() {
 }
 function legende(e) {
   const poses = [...new Set(e.objets.filter(o => o.type === 'gaine').map(o => o.pose))];
-  const syms = [...new Set(e.objets.filter(o => o.type === 'symbole').map(o => o.sym))].filter(id => symboleParId[id]);
+  const syms = e.objets.some(o => o.type === 'legende') ? [] : symbolesUtilises(e).map(s => s.id);
   if (!poses.length && !syms.length) return '';
   return `<div class="petit" style="display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:3px;align-items:center">` +
     syms.map(id => `<span style="display:inline-flex;align-items:center;gap:3px">${svgIcone(symboleParId[id], 16)} ${esc(symboleParId[id].libelle)}</span>`).join('') + poses.map(p => {

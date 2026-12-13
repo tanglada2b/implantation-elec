@@ -21,6 +21,8 @@
     <div class="groupe outils" id="outils">
       <button data-outil="select" class="actif" title="Sélectionner et déplacer (V)">↖ Sélection</button>
       <button data-outil="gaine" title="Tracer une gaine (G) : clic par point, double-clic ou Entrée pour finir">〰 Gaine</button>
+      <button data-outil="liaison" title="Relier une commande à ses points lumineux en pointillés (L)">⤳ Liaison</button>
+      <button data-outil="legende" title="Placer le cadre de légende de l'étage">▤ Légende</button>
       <button data-outil="texte" title="Ajouter un texte (T)">T Texte</button>
       <button data-outil="cote" title="Mesurer / coter (M)">↔ Cote</button>
       <button data-outil="echelle" title="Régler l'échelle sur une longueur connue (E)">📏 Échelle</button>
@@ -64,8 +66,8 @@
 
     <aside id="proprietes">
       <h3>Projet</h3>
+      <label>Chantier (client)<input id="p-client"></label>
       <label>Nom du projet<input id="p-nom"></label>
-      <label>Client / chantier<input id="p-client"></label>
       <label>Adresse<input id="p-adresse"></label>
       <h3>Étage</h3>
       <div id="infos-etage"></div>

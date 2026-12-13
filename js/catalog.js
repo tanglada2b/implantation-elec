@@ -29,4 +29,5 @@ export const PARAMETRES_DEFAUT = {
   familleGaine: 'ICTA',
   dimensionGaine: '20 mm',
   typeGaine: 'haute',
+  entreprise: 'Electricite Batiment Balagne',
 };
