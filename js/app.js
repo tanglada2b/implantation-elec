@@ -197,7 +197,7 @@ function cheminLiaison(a, b, c) {
 
 // Cadre de légende : liste uniquement les symboles utilisés sur l'étage
 function symbolesUtilises(e) {
-  const ids = [...new Set(e.objets.filter(o => o.type === 'symbole').map(o => o.sym))].filter(id => symboleParId[id]);
+  const ids = [...new Set(e.objets.filter(o => o.type === 'symbole').map(o => symboleParId[o.sym]?.id))].filter(Boolean);
   const ordre = Object.fromEntries(SYMBOLES.map((s, i) => [s.id, i]));
   return ids.sort((a, b) => ordre[a] - ordre[b]).map(id => symboleParId[id]);
 }
@@ -325,11 +325,10 @@ function rafraichirSelection() {
   if (!o) { c.innerHTML = '<p class="petit">Rien de sélectionné.</p>'; return; }
   let h = '';
   if (o.type === 'symbole') {
-    h = `<label>Symbole<select id="s-sym">${CATEGORIES.map(cat => `<optgroup label="${cat}">${optionsSelect(SYMBOLES.filter(s => s.cat === cat).map(s => [s.id, s.libelle]), o.sym)}</optgroup>`).join('')}</select></label>
+    h = `<label>Symbole<select id="s-sym">${CATEGORIES.map(cat => `<optgroup label="${cat}">${optionsSelect(SYMBOLES.filter(s => s.cat === cat).map(s => [s.id, s.libelle]), symboleParId[o.sym]?.id || o.sym)}</optgroup>`).join('')}</select></label>
       <label>Repère / note (affiché sur le plan)<input id="s-repere" value="${esc(o.repere || '')}" placeholder="ex. 1.10 m, C3…"></label>
       <label>Rotation (°)<input id="s-rot" type="number" step="15" value="${o.rot || 0}"></label>
       <label>Taille (×)<input id="s-taille" type="number" step="0.1" min="0.2" value="${o.taille || 1}"></label>
-      <label>Couleur<input id="s-couleur" type="color" value="${o.couleur || symboleParId[o.sym]?.couleur || '#111111'}"></label>
       ${symboleParId[o.sym]?.aide ? `<p class="petit">${esc(symboleParId[o.sym].aide)}</p>` : ''}`;
   } else if (o.type === 'gaine') {
     h = `<label>Pose<select id="g-pose">${optionsSelect(Object.entries(TYPES_GAINE).map(([k, t]) => [k, t.libelle]), o.pose)}</select></label>
@@ -362,7 +361,6 @@ function rafraichirSelection() {
   lier('#s-repere', v => o.repere = v);
   lier('#s-rot', v => o.rot = Number(v) || 0);
   lier('#s-taille', v => o.taille = Math.max(0.2, Number(v) || 1));
-  lier('#s-couleur', v => o.couleur = v);
   lier('#g-pose', v => o.pose = v);
   lier('#g-famille', v => { o.famille = v; o.dimension = FAMILLES_GAINE[v][0]; rafraichirSelection(); });
   lier('#g-dim', v => o.dimension = v);
