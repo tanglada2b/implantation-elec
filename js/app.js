@@ -206,7 +206,7 @@ function lignesLegende(e) {
   const lignes = symbolesUtilises(e).map(sy => ({ sym: sy, libelle: sy.libelle }));
   const poses = Object.keys(TYPES_GAINE).filter(k => e.objets.some(o => o.type === 'gaine' && o.pose === k));
   for (const k of poses) lignes.push({ trait: TYPES_GAINE[k], libelle: TYPES_GAINE[k].libelle });
-  if (e.objets.some(o => o.type === 'liaison')) lignes.push({ trait: { couleur: COULEUR_LIAISON, dash: '6 4' }, libelle: 'Liaison' });
+  if (e.objets.some(o => o.type === 'liaison')) lignes.push({ trait: { couleur: COULEUR_LIAISON, dash: '6 4' }, libelle: 'Gainage' });
   return lignes;
 }
 function dessinerLegende(e, o, pourImpression) {
@@ -346,10 +346,10 @@ function rafraichirSelection() {
       <label>Hauteur du texte (m)<input id="t-taille" type="number" step="0.05" min="0.05" value="${o.taille || 0.25}"></label>
       <label>Couleur<input id="t-couleur" type="color" value="${o.couleur || '#111111'}"></label>`;
   } else if (o.type === 'liaison') {
-    h = `<p>Liaison (pointillés)</p>
+    h = `<p>Gainage (pointillés) — clic droit dessus pour inverser le sens</p>
       <label>Courbure<input id="l-courbe" type="range" min="-0.6" max="0.6" step="0.05" value="${o.courbure ?? 0.3}"></label>`;
   } else if (o.type === 'legende') {
-    h = `<p class="petit">Le cadre de légende se met à jour tout seul : il liste uniquement les symboles, gaines et liaisons de cet étage. Glissez-le dans une zone vide du plan.</p>
+    h = `<p class="petit">Le cadre de légende se met à jour tout seul : il liste uniquement les symboles, gaines et gainages de cet étage. Glissez-le dans une zone vide du plan.</p>
       <label>Titre<input id="lg-titre" value="${esc(o.titre ?? 'Légende')}"></label>
       <label>Taille (×)<input id="lg-taille" type="number" step="0.1" min="0.3" value="${o.taille || 1}"></label>`;
   } else if (o.type === 'cote') {
@@ -423,7 +423,7 @@ function rafraichirEtat(msg) {
     symbole: `Cliquez sur le plan pour poser « ${symboleParId[symboleActif]?.libelle || ''} » (R pour tourner après la pose). Échap pour arrêter.`,
     texte: 'Cliquez à l\'endroit du texte.',
     cote: 'Cliquez le début puis la fin de la cote.',
-    liaison: 'Cliquez la commande puis chaque point lumineux à relier (les clics s\'enchaînent : spot → spot). Clic dans le vide ou Échap pour finir.',
+    liaison: 'Cliquez la commande puis chaque point lumineux à relier (les clics s\'enchaînent : spot → spot). Double-clic, clic dans le vide ou Échap pour finir. Clic droit sur un gainage = inverser son sens.',
     legende: 'Cliquez dans une zone vide du plan pour placer le cadre de légende.',
     echelle: 'Cliquez les deux extrémités d\'une longueur connue (ex. un mur coté), puis saisissez sa vraie longueur.',
   };
@@ -579,6 +579,18 @@ function deplacer(o, dx, dy) {
 svg.addEventListener('pointerdown', (ev) => {
   if (!etage()) return;
   const p = versPlan(ev);
+  // clic droit sur un gainage ou une gaine : inverser le sens du bombé
+  if (ev.button === 2) {
+    const o = document.elementsFromPoint(ev.clientX, ev.clientY).map(el => objet(el.closest?.('[data-id]')?.dataset.id)).find(x => x && (x.type === 'liaison' || x.type === 'gaine'));
+    if (o) {
+      memoriser();
+      if (o.type === 'gaine') o.courbe = true;
+      o.courbure = -(o.courbure ?? COURBURE);
+      selection = o.id; rendu(); rafraichirSelection(); sauverAuto();
+      rafraichirEtat('Sens du bombé inversé.');
+      return;
+    }
+  }
   if (ev.button === 1 || ev.button === 2 || espace || (ev.button === 0 && outil === 'select' && !ev.target.closest('[data-id]'))) {
     if (ev.button === 0 && outil === 'select' && selection) { selection = null; rafraichirSelection(); rendu(); }
     glisse = { type: 'pan', x0: ev.clientX, y0: ev.clientY, vx: vue.x, vy: vue.y };
@@ -710,7 +722,7 @@ svg.addEventListener('pointerup', (ev) => {
 let dernierClic = null;
 function finirParDoubleClic() {
   if (outil === 'gaine') { terminerTrace(); rafraichirEtat('Gaine terminée.'); }
-  else { enCours = null; rendu(); rafraichirEtat('Liaison terminée.'); }
+  else { enCours = null; rendu(); rafraichirEtat('Gainage terminé.'); }
 }
 svg.addEventListener('dblclick', (ev) => {
   if ((outil === 'gaine' || outil === 'liaison') && enCours) { finirParDoubleClic(); return; }
