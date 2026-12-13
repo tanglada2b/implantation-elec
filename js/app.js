@@ -67,7 +67,49 @@ function sauverAuto() {
 // ---------------------------------------------------------------- géométrie
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 function longueurPx(pts) { let l = 0; for (let i = 1; i < pts.length; i++) l += dist(pts[i - 1], pts[i]); return l; }
-function longueurGaine(g, e = etage()) { return longueurPx(g.pts) * echelle(e) + (Number(g.supplement) || 0); }
+function longueurGaine(g, e = etage()) {
+  const L = g.courbe ? longueurChemin(segmentsCourbe(g.pts, g.courbure ?? COURBURE)) : longueurPx(g.pts);
+  return L * echelle(e) + (Number(g.supplement) || 0);
+}
+
+// ---- tracés bombés (comme les gaines courbes de Sage)
+const COURBURE = 0.35;
+// Renvoie une liste de segments de Bézier cubiques [p0, c1, c2, p1]
+function segmentsCourbe(pts, c = COURBURE) {
+  if (pts.length < 2) return [];
+  if (pts.length === 2) {
+    const [a, b] = pts, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, dx = b[0] - a[0], dy = b[1] - a[1];
+    const q = [mx - dy * c, my + dx * c];
+    // quadratique convertie en cubique
+    return [[a, [a[0] + (q[0] - a[0]) * 2 / 3, a[1] + (q[1] - a[1]) * 2 / 3], [b[0] + (q[0] - b[0]) * 2 / 3, b[1] + (q[1] - b[1]) * 2 / 3], b]];
+  }
+  // courbe lisse passant par tous les points (Catmull-Rom)
+  const segs = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || pts[i + 1];
+    segs.push([p1, [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6], p2]);
+  }
+  return segs;
+}
+function cheminSegments(segs) {
+  if (!segs.length) return '';
+  return `M${segs[0][0].join(' ')}` + segs.map(([, c1, c2, p]) => ` C${c1.join(' ')} ${c2.join(' ')} ${p.join(' ')}`).join('');
+}
+function longueurChemin(segs) {
+  let L = 0;
+  for (const [p0, c1, c2, p1] of segs) {
+    let prev = p0;
+    for (let i = 1; i <= 24; i++) {
+      const t = i / 24, u = 1 - t;
+      const pt = [0, 1].map(k => u * u * u * p0[k] + 3 * u * u * t * c1[k] + 3 * u * t * t * c2[k] + t * t * t * p1[k]);
+      L += dist(prev, pt); prev = pt;
+    }
+  }
+  return L;
+}
+function cheminGaine(g) {
+  return g.courbe ? cheminSegments(segmentsCourbe(g.pts, g.courbure ?? COURBURE)) : 'M' + g.pts.map(p => p.join(' ')).join(' L');
+}
 
 function versPlan(ev) {
   const r = svg.getBoundingClientRect();
@@ -99,7 +141,7 @@ function dessinerObjets(e, pourImpression = false) {
   // gaines d'abord, symboles par-dessus
   for (const o of e.objets.filter(o => o.type === 'gaine')) {
     const t = TYPES_GAINE[o.pose] || TYPES_GAINE.haute;
-    const d = 'M' + o.pts.map(p => p.join(' ')).join(' L');
+    const d = cheminGaine(o);
     const dash = t.dash ? t.dash.split(' ').map(v => v * ep / 2).join(' ') : '';
     html += `<g data-id="${o.id}" class="${o.id === selection && !pourImpression ? 'selectionne' : ''}">` +
       `<path class="gaine-trait" d="${d}" fill="none" stroke="${t.couleur}" stroke-width="${ep}" stroke-linecap="round" stroke-linejoin="round" ${dash ? `stroke-dasharray="${dash}"` : ''}/>` +
@@ -119,7 +161,7 @@ function dessinerObjets(e, pourImpression = false) {
   const parId = Object.fromEntries(e.objets.map(o => [o.id, o]));
   for (const o of e.objets.filter(o => o.type === 'liaison')) {
     const a = parId[o.a], b = parId[o.b]; if (!a || !b) continue;
-    const d = cheminLiaison([a.x, a.y], [b.x, b.y], o.courbure ?? 0.3);
+    const d = cheminLiaison([a.x, a.y], [b.x, b.y], o.courbure ?? COURBURE);
     html += `<g data-id="${o.id}" class="${o.id === selection && !pourImpression ? 'selectionne' : ''}">` +
       `<path class="gaine-trait" d="${d}" fill="none" stroke="${o.couleur || COULEUR_LIAISON}" stroke-width="${ep * 0.8}" stroke-dasharray="${ep * 3} ${ep * 2}" stroke-linecap="round"/>` +
       (pourImpression ? '' : `<path class="gaine-touche" d="${d}" stroke-width="${Math.max(ep * 4, 12 / vue.k)}"/>`) + '</g>';
@@ -159,23 +201,41 @@ function symbolesUtilises(e) {
   const ordre = Object.fromEntries(SYMBOLES.map((s, i) => [s.id, i]));
   return ids.sort((a, b) => ordre[a] - ordre[b]).map(id => symboleParId[id]);
 }
+function lignesLegende(e) {
+  const lignes = symbolesUtilises(e).map(sy => ({ sym: sy, libelle: sy.libelle }));
+  const poses = Object.keys(TYPES_GAINE).filter(k => e.objets.some(o => o.type === 'gaine' && o.pose === k));
+  for (const k of poses) lignes.push({ trait: TYPES_GAINE[k], libelle: TYPES_GAINE[k].libelle });
+  if (e.objets.some(o => o.type === 'liaison')) lignes.push({ trait: { couleur: COULEUR_LIAISON, dash: '6 4' }, libelle: 'Liaison' });
+  return lignes;
+}
 function dessinerLegende(e, o, pourImpression) {
   const m = e.echelle || 0.01;
   const t = (projet.parametres.tailleSymbole / m) * (o.taille || 1);
-  const syms = symbolesUtilises(e);
+  const lignes = lignesLegende(e);
+  const titre = o.titre ?? 'Légende';
   const ligne = t * 1.25, pad = t * 0.5, fs = t * 0.62;
-  const largeur = pad * 2 + t * 1.3 + fs * 0.55 * Math.max(8, ...syms.map(s => s.libelle.length));
-  const hauteur = pad * 2 + Math.max(1, syms.length) * ligne;
+  const hTitre = titre ? ligne : 0;
+  const largeur = pad * 2 + t * 1.3 + fs * 0.55 * Math.max(8, titre.length, ...lignes.map(l => l.libelle.length));
+  const hauteur = pad * 2 + hTitre + Math.max(1, lignes.length) * ligne;
   let h = `<g data-id="${o.id}" class="symbole ${o.id === selection && !pourImpression ? 'selectionne' : ''}" transform="translate(${o.x} ${o.y})">` +
     `<rect x="0" y="0" width="${largeur}" height="${hauteur}" fill="#fff" stroke="#111" stroke-width="${Math.max(1, t * 0.04)}"/>` +
     `<rect class="contour-sel" x="${-t * 0.2}" y="${-t * 0.2}" width="${largeur + t * 0.4}" height="${hauteur + t * 0.4}" stroke-width="${2 / vue.k}"/>`;
-  if (!syms.length) h += `<text x="${pad}" y="${pad + ligne * 0.65}" font-size="${fs}" font-family="Arial" fill="#888">Légende (vide)</text>`;
-  syms.forEach((s, i) => {
-    const cy = pad + ligne * i + ligne / 2;
-    h += `<g transform="translate(${pad + t / 2} ${cy}) scale(${t / 110})" style="color:${s.couleur || '#111'}">${s.svg}</g>` +
-      `<text x="${pad + t * 1.3}" y="${cy + fs * 0.35}" font-size="${fs}" font-family="Arial" fill="#111">${esc(s.libelle)}</text>`;
+  if (titre) h += `<text x="${largeur / 2}" y="${pad + ligne * 0.65}" text-anchor="middle" font-size="${fs * 1.1}" font-weight="bold" font-family="Arial" fill="#111">${esc(titre)}</text>`;
+  if (!lignes.length) h += `<text x="${pad}" y="${pad + hTitre + ligne * 0.65}" font-size="${fs}" font-family="Arial" fill="#888">(vide)</text>`;
+  lignes.forEach((l, i) => {
+    const cy = pad + hTitre + ligne * i + ligne / 2;
+    if (l.sym) h += `<g transform="translate(${pad + t / 2} ${cy}) scale(${t / 110})" style="color:${l.sym.couleur || '#111'}">${l.sym.svg}</g>`;
+    else h += `<line x1="${pad}" y1="${cy}" x2="${pad + t}" y2="${cy}" stroke="${l.trait.couleur}" stroke-width="${t * 0.08}" ${l.trait.dash ? `stroke-dasharray="${l.trait.dash.split(' ').map(v => v * t * 0.04).join(' ')}"` : ''}/>`;
+    h += `<text x="${pad + t * 1.3}" y="${cy + fs * 0.35}" font-size="${fs}" font-family="Arial" fill="#111">${esc(l.libelle)}</text>`;
   });
   return h + '</g>';
+}
+
+// Crée le cadre de légende automatiquement au premier symbole posé sur l'étage (en haut à droite)
+function assurerLegende(e) {
+  if (!e || !projet.parametres.legendeAuto || e.sansLegendeAuto || e.objets.some(o => o.type === 'legende')) return;
+  const t = projet.parametres.tailleSymbole / (e.echelle || 0.01);
+  e.objets.push({ id: uid(), type: 'legende', x: Math.max(0, e.largeur - t * 9), y: t * 0.6, titre: 'Légende' });
 }
 
 function defsSvg() {
@@ -204,7 +264,9 @@ function rendu() {
   if (enCours && souris) {
     const pts = [...enCours.pts, enCours.apercu || souris];
     const couleur = enCours.type === 'gaine' ? TYPES_GAINE[$('#sel-type-gaine').value].couleur : enCours.type === 'liaison' ? COULEUR_LIAISON : '#c0392b';
-    html += `<polyline points="${pts.map(p => p.join(',')).join(' ')}" fill="none" stroke="${couleur}" stroke-width="${2.5 / vue.k}" stroke-dasharray="${6 / vue.k} ${4 / vue.k}"/>`;
+    const courbe = enCours.type === 'liaison' || (enCours.type === 'gaine' && projet.parametres.traceCourbe);
+    const dApercu = courbe ? cheminSegments(segmentsCourbe(pts)) : 'M' + pts.map(p => p.join(' ')).join(' L');
+    html += `<path d="${dApercu}" fill="none" stroke="${couleur}" stroke-width="${2.5 / vue.k}" stroke-dasharray="${6 / vue.k} ${4 / vue.k}"/>`;
     pts.forEach(p => { html += `<circle cx="${p[0]}" cy="${p[1]}" r="${3 / vue.k}" fill="${couleur}"/>`; });
   }
   // aperçu du symbole à poser
@@ -275,6 +337,8 @@ function rafraichirSelection() {
       <label>Dimension<select id="g-dim">${optionsSelect((FAMILLES_GAINE[o.famille] || []).map(d => [d, d]), o.dimension)}</select></label>
       <label>Supplément de longueur (m)<input id="g-sup" type="number" step="0.1" min="0" value="${o.supplement || 0}"></label>
       <label>Libellé / circuit<input id="g-lib" value="${esc(o.libelle || '')}"></label>
+      <label><input id="g-courbe" type="checkbox" style="display:inline;width:auto" ${o.courbe ? 'checked' : ''}> Tracé bombé (courbe)</label>
+      ${o.courbe ? `<label>Courbure${o.pts.length > 2 ? ' (gaines à 2 points)' : ''}<input id="g-courbure" type="range" min="-0.7" max="0.7" step="0.05" value="${o.courbure ?? COURBURE}"></label>` : ''}
       <p><b>Longueur : ${nf(longueurGaine(o))} m</b></p>`;
   } else if (o.type === 'texte') {
     h = `<label>Texte<textarea id="t-texte" rows="3">${esc(o.texte)}</textarea></label>
@@ -284,7 +348,8 @@ function rafraichirSelection() {
     h = `<p>Liaison (pointillés)</p>
       <label>Courbure<input id="l-courbe" type="range" min="-0.6" max="0.6" step="0.05" value="${o.courbure ?? 0.3}"></label>`;
   } else if (o.type === 'legende') {
-    h = `<p>Cadre de légende : il se met à jour tout seul avec les symboles de l'étage.</p>
+    h = `<p class="petit">Le cadre de légende se met à jour tout seul : il liste uniquement les symboles, gaines et liaisons de cet étage. Glissez-le dans une zone vide du plan.</p>
+      <label>Titre<input id="lg-titre" value="${esc(o.titre ?? 'Légende')}"></label>
       <label>Taille (×)<input id="lg-taille" type="number" step="0.1" min="0.3" value="${o.taille || 1}"></label>`;
   } else if (o.type === 'cote') {
     h = `<p><b>Cote : ${nf(dist(o.a, o.b) * echelle())} m</b></p>`;
@@ -307,6 +372,9 @@ function rafraichirSelection() {
   lier('#t-taille', v => o.taille = Math.max(0.05, Number(v) || 0.25));
   lier('#t-couleur', v => o.couleur = v);
   lier('#l-courbe', v => o.courbure = Number(v));
+  lier('#g-courbure', v => { o.courbure = Number(v); rafraichirSelection(); });
+  const gc = $('#g-courbe'); if (gc) gc.onchange = () => { memoriser(); o.courbe = gc.checked; rendu(); rafraichirSelection(); rafraichirComptage(); };
+  lier('#lg-titre', v => o.titre = v);
   lier('#lg-taille', v => o.taille = Math.max(0.3, Number(v) || 1));
   $('#o-supprimer').onclick = supprimerSelection;
   $('#o-dupliquer').onclick = dupliquerSelection;
@@ -349,7 +417,7 @@ function rafraichirComptage() {
 function rafraichirEtat(msg) {
   const e = etage();
   const aides = {
-    select: 'Cliquez un élément pour le sélectionner, glissez pour le déplacer. Glisser dans le vide ou molette = se déplacer / zoomer.',
+    select: 'Cliquez un élément pour le sélectionner, glissez pour le déplacer. Flèches = déplacer le plan (ou l\'élément sélectionné), + / - ou molette = zoom.',
     gaine: 'Cliquez pour poser les points de la gaine. Maj = angle droit. Double-clic ou Entrée pour finir, Échap pour annuler, Retour arrière = dernier point.',
     symbole: `Cliquez sur le plan pour poser « ${symboleParId[symboleActif]?.libelle || ''} » (R pour tourner après la pose). Échap pour arrêter.`,
     texte: 'Cliquez à l\'endroit du texte.',
@@ -402,6 +470,7 @@ function poserSymbole(id, p) {
   memoriser();
   const o = { id: uid(), type: 'symbole', sym: id, x: p[0], y: p[1], rot: 0 };
   etage().objets.push(o);
+  assurerLegende(etage());
   selection = o.id;
   rendu(); rafraichirSelection(); rafraichirComptage();
 }
@@ -419,10 +488,12 @@ document.querySelectorAll('#outils button').forEach(b => b.onclick = () => chois
 
 function remplirSelectsGaine() {
   const p = projet.parametres;
+  $('#chk-courbe').checked = !!p.traceCourbe;
   $('#sel-type-gaine').innerHTML = optionsSelect(Object.entries(TYPES_GAINE).map(([k, t]) => [k, t.libelle.replace('Gaine ', '')]), p.typeGaine);
   $('#sel-famille').innerHTML = optionsSelect(Object.keys(FAMILLES_GAINE).map(f => [f, f]), p.familleGaine);
   $('#sel-dimension').innerHTML = optionsSelect((FAMILLES_GAINE[p.familleGaine] || []).map(d => [d, d]), p.dimensionGaine);
 }
+$('#chk-courbe').onchange = (e) => { projet.parametres.traceCourbe = e.target.checked; sauverAuto(); };
 $('#sel-type-gaine').onchange = (e) => { projet.parametres.typeGaine = e.target.value; sauverAuto(); };
 $('#sel-famille').onchange = (e) => { projet.parametres.familleGaine = e.target.value; projet.parametres.dimensionGaine = FAMILLES_GAINE[e.target.value][0]; remplirSelectsGaine(); sauverAuto(); };
 $('#sel-dimension').onchange = (e) => { projet.parametres.dimensionGaine = e.target.value; sauverAuto(); };
@@ -433,7 +504,7 @@ function terminerTrace() {
   if (enCours.type === 'gaine' && pts.length >= 2) {
     memoriser();
     const p = projet.parametres;
-    const o = { id: uid(), type: 'gaine', pts, pose: p.typeGaine, famille: p.familleGaine, dimension: p.dimensionGaine, supplement: p.supplementExtremite, libelle: '' };
+    const o = { id: uid(), type: 'gaine', pts, courbe: !!p.traceCourbe, pose: p.typeGaine, famille: p.familleGaine, dimension: p.dimensionGaine, supplement: p.supplementExtremite, libelle: '' };
     etage().objets.push(o);
     selection = o.id;
   }
@@ -444,6 +515,7 @@ function terminerTrace() {
 function supprimerSelection() {
   const e = etage(); if (!e || !selection) return;
   memoriser();
+  if (objet(selection)?.type === 'legende') e.sansLegendeAuto = true;
   e.objets = e.objets.filter(o => o.id !== selection && !(o.type === 'liaison' && (o.a === selection || o.b === selection)));
   selection = null; rendu(); rafraichirSelection(); rafraichirComptage();
 }
@@ -494,7 +566,7 @@ svg.addEventListener('pointerdown', (ev) => {
     if (!sym) { enCours = null; rendu(); rafraichirEtat(); return; }
     if (enCours?.type === 'liaison' && enCours.depart !== sym.id) {
       memoriser();
-      const o = { id: uid(), type: 'liaison', a: enCours.depart, b: sym.id, courbure: 0.3 };
+      const o = { id: uid(), type: 'liaison', a: enCours.depart, b: sym.id, courbure: COURBURE };
       etage().objets.unshift(o);
     }
     enCours = { type: 'liaison', depart: sym.id, pts: [[sym.x, sym.y]] };
@@ -503,7 +575,8 @@ svg.addEventListener('pointerdown', (ev) => {
   if (outil === 'legende') {
     memoriser();
     let o = etage().objets.find(x => x.type === 'legende');
-    if (o) { o.x = p[0]; o.y = p[1]; } else { o = { id: uid(), type: 'legende', x: p[0], y: p[1] }; etage().objets.push(o); }
+    if (o) { o.x = p[0]; o.y = p[1]; } else { o = { id: uid(), type: 'legende', x: p[0], y: p[1], titre: 'Légende' }; etage().objets.push(o); }
+    etage().sansLegendeAuto = false;
     selection = o.id; choisirOutil('select'); rafraichirSelection(); return;
   }
   if (outil === 'texte') {
@@ -640,11 +713,30 @@ window.addEventListener('keydown', (ev) => {
   if (ctrl && ev.key.toLowerCase() === 'y') { ev.preventDefault(); retablir(); return; }
   if (ctrl && ev.key.toLowerCase() === 'd') { ev.preventDefault(); dupliquerSelection(); return; }
   if (ev.key === ' ') { espace = true; ev.preventDefault(); return; }
-  if (ev.key === 'Escape') { if (enCours) { enCours = null; rendu(); rafraichirEtat(); } else choisirOutil('select'); return; }
+  if (ev.key === 'Escape') {
+    if (enCours) { enCours = null; rendu(); rafraichirEtat(); }
+    else if (outil === 'select' && selection) { selection = null; rafraichirSelection(); rendu(); }
+    else choisirOutil('select');
+    return;
+  }
   if (ev.key === 'Enter' && enCours?.type === 'gaine') { terminerTrace(); return; }
   if (ev.key === 'Backspace' && enCours) { enCours.pts.pop(); if (!enCours.pts.length) enCours = null; rendu(); return; }
   if (ev.key === 'Delete' || ev.key === 'Backspace') { supprimerSelection(); return; }
   const o = objet(selection);
+  // flèches sans sélection : déplacer la vue du plan ; + / - : zoomer
+  if (!o && ev.key.startsWith('Arrow') && etage()) {
+    ev.preventDefault();
+    const pas = ev.shiftKey ? 300 : 80;
+    if (ev.key === 'ArrowLeft') vue.x += pas; if (ev.key === 'ArrowRight') vue.x -= pas;
+    if (ev.key === 'ArrowUp') vue.y += pas; if (ev.key === 'ArrowDown') vue.y -= pas;
+    rendu(); return;
+  }
+  if ((ev.key === '+' || ev.key === '-' || ev.key === '=') && etage()) {
+    const r = svg.getBoundingClientRect(), sx = r.width / 2, sy = r.height / 2;
+    const k = Math.min(40, Math.max(0.02, vue.k * (ev.key === '-' ? 1 / 1.25 : 1.25)));
+    vue.x = sx - (sx - vue.x) * (k / vue.k); vue.y = sy - (sy - vue.y) * (k / vue.k); vue.k = k;
+    rendu(); return;
+  }
   if (o && ev.key.startsWith('Arrow')) {
     ev.preventDefault(); memoriser();
     const pas = (ev.shiftKey ? 20 : 2) / vue.k;
@@ -818,7 +910,8 @@ function imprimer() {
 }
 function legende(e) {
   const poses = [...new Set(e.objets.filter(o => o.type === 'gaine').map(o => o.pose))];
-  const syms = e.objets.some(o => o.type === 'legende') ? [] : symbolesUtilises(e).map(s => s.id);
+  if (e.objets.some(o => o.type === 'legende')) return '';
+  const syms = symbolesUtilises(e).map(s => s.id);
   if (!poses.length && !syms.length) return '';
   return `<div class="petit" style="display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:3px;align-items:center">` +
     syms.map(id => `<span style="display:inline-flex;align-items:center;gap:3px">${svgIcone(symboleParId[id], 16)} ${esc(symboleParId[id].libelle)}</span>`).join('') + poses.map(p => {

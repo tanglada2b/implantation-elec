@@ -29,5 +29,7 @@ export const PARAMETRES_DEFAUT = {
   familleGaine: 'ICTA',
   dimensionGaine: '20 mm',
   typeGaine: 'haute',
+  legendeAuto: true, // cadre de légende créé au premier symbole
+  traceCourbe: true, // gaines bombées comme dans Sage
   entreprise: 'Electricite Batiment Balagne',
 };
