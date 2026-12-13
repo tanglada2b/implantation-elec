@@ -586,6 +586,13 @@ svg.addEventListener('pointerdown', (ev) => {
   }
   if (ev.button !== 0) return;
 
+  // Double-clic pendant un tracé de gaine ou de liaison : on termine là.
+  // (détecté ici, car le dessin est redessiné entre les deux clics et le navigateur ne voit pas toujours le double-clic)
+  const maintenant = performance.now();
+  const double = dernierClic && maintenant - dernierClic.t < 450 && Math.hypot(ev.clientX - dernierClic.x, ev.clientY - dernierClic.y) < 8;
+  dernierClic = double ? null : { t: maintenant, x: ev.clientX, y: ev.clientY };
+  if (double && enCours && (outil === 'gaine' || outil === 'liaison')) { finirParDoubleClic(); return; }
+
   if (outil === 'select') {
     const cible = ev.target.closest('[data-id]');
     const id = cible.dataset.id;
@@ -700,8 +707,13 @@ svg.addEventListener('pointerup', (ev) => {
   rendu();
 });
 
+let dernierClic = null;
+function finirParDoubleClic() {
+  if (outil === 'gaine') { terminerTrace(); rafraichirEtat('Gaine terminée.'); }
+  else { enCours = null; rendu(); rafraichirEtat('Liaison terminée.'); }
+}
 svg.addEventListener('dblclick', (ev) => {
-  if (outil === 'gaine' && enCours) { enCours.pts.pop(); terminerTrace(); return; }
+  if ((outil === 'gaine' || outil === 'liaison') && enCours) { finirParDoubleClic(); return; }
   if (outil === 'select') {
     const sous = document.elementFromPoint(ev.clientX, ev.clientY);
     const o = objet(sous?.closest('[data-id]')?.dataset.id);
