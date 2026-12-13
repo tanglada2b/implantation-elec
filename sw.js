@@ -1,5 +1,5 @@
 // Service worker : l'appli fonctionne sans connexion
-const VERSION = 'implantation-v8';
+const VERSION = 'implantation-v9';
 const FICHIERS = [
   './', 'index.html', 'css/app.css', 'js/app.js', 'js/symbols.js', 'js/catalog.js', 'js/store.js', 'js/editeur.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',

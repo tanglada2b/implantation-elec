@@ -951,14 +951,58 @@ $('#btn-annuler').onclick = annuler;
 $('#btn-retablir').onclick = retablir;
 
 // ---------------------------------------------------------------- impression
-function imprimer() {
+// Zone utile d'une image de plan : on retire les grandes marges blanches (calcul sur une version réduite)
+const cadrages = {};
+async function cadrageImage(idImg) {
+  if (cadrages[idImg]) return cadrages[idImg];
+  const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = images[idImg]; });
+  const W = img.naturalWidth, Hh = img.naturalHeight, k = Math.min(1, 1000 / Math.max(W, Hh));
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(Hh * k));
+  const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+  const d = ctx.getImageData(0, 0, c.width, c.height).data;
+  let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+    const i = (y * c.width + x) * 4;
+    if (d[i] < 225 || d[i + 1] < 225 || d[i + 2] < 225) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  const r = x1 < 0 ? null : [x0 / k, y0 / k, (x1 + 1) / k, (y1 + 1) / k];
+  return (cadrages[idImg] = r);
+}
+function boiteObjets(e) {
+  const m = e.echelle || 0.01, t0 = projet.parametres.tailleSymbole / m;
+  let b = null;
+  const ajoute = (x0, y0, x1, y1) => { b = b ? [Math.min(b[0], x0), Math.min(b[1], y0), Math.max(b[2], x1), Math.max(b[3], y1)] : [x0, y0, x1, y1]; };
+  for (const o of e.objets) {
+    if (o.type === 'symbole') { const t = t0 * (o.taille || 1) * 0.6; ajoute(o.x - t, o.y - t, o.x + t, o.y + t); }
+    else if (o.pts) o.pts.forEach(p => ajoute(p[0], p[1], p[0], p[1]));
+    else if (o.type === 'legende') { const t = t0 * (o.taille || 1); const n = lignesLegende(e).length; const fs = t * 0.62; ajoute(o.x, o.y, o.x + t * 2.3 + fs * 0.55 * Math.max(8, ...lignesLegende(e).map(l => l.libelle.length)), o.y + t * 2.25 + n * t * 1.25); }
+    else if (o.type === 'texte') ajoute(o.x, o.y - t0, o.x + t0 * 4, o.y);
+    else if (o.a && o.b && Array.isArray(o.a)) { ajoute(...o.a, ...o.a); ajoute(...o.b, ...o.b); }
+  }
+  return b;
+}
+async function cadragePage(e) {
+  let b = e.fond && images[e.fond] ? await cadrageImage(e.fond).catch(() => null) : null;
+  const bo = boiteObjets(e);
+  if (bo) b = b ? [Math.min(b[0], bo[0]), Math.min(b[1], bo[1]), Math.max(b[2], bo[2]), Math.max(b[3], bo[3])] : bo;
+  if (!b) return [0, 0, e.largeur, e.hauteur];
+  const marge = Math.max(b[2] - b[0], b[3] - b[1]) * 0.02;
+  return [b[0] - marge, b[1] - marge, b[2] - b[0] + 2 * marge, b[3] - b[1] + 2 * marge];
+}
+
+async function imprimer() {
   if (!projet.etages.length) { alert('Rien à imprimer.'); return; }
+  rafraichirEtat('Préparation de l\'impression…');
+  const cadres = {};
+  for (const e of projet.etages) cadres[e.id] = await cadragePage(e);
   const date = dateCourte(' ');
   const selAvant = selection; selection = null;
   let h = '';
   for (const e of projet.etages) {
     const fond = e.fond && images[e.fond] ? `<image href="${images[e.fond]}" x="0" y="0" width="${e.largeur}" height="${e.hauteur}" opacity="${e.opaciteFond ?? 0.8}"/>` : '';
-    h += `<div class="page"><svg viewBox="0 0 ${e.largeur} ${e.hauteur}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">${defsSvg()}${fond}${dessinerObjets(e, true)}</svg>
+    const [vx, vy, vw, vh] = cadres[e.id];
+    // feuille en portrait si le plan est plus haut que large
+    h += `<div class="page ${vh > vw * 1.1 ? 'portrait' : ''}"><svg viewBox="${vx} ${vy} ${vw} ${vh}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">${defsSvg()}${fond}${dessinerObjets(e, true)}</svg>
       <div class="cartouche"><div><b>${esc(projet.parametres.entreprise)}</b></div>
       <div>Chantier : <b>${esc(projet.client || projet.nom)}</b>${projet.adresse ? '<br>' + esc(projet.adresse) : ''}</div>
       <div><b>${esc(e.nom)}</b></div><div>Date : ${date}</div></div>
@@ -969,6 +1013,7 @@ function imprimer() {
   h += `<div class="page"><h2>Comptage — ${esc(projet.nom)}</h2>` + projet.etages.map(e => `<h3>${esc(e.nom)}</h3><table>${tableauComptage(compter(e), chute).replace(/class="comptage"/g, '')}</table>`).join('') + '</div>';
   selection = selAvant;
   $('#zone-impression').innerHTML = h;
+  rafraichirEtat();
   window.print();
 }
 function legende(e) {
