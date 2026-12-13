@@ -931,7 +931,27 @@ $('#btn-imprimer').onclick = imprimer;
   choisirOutil('select');
   toutRafraichir();
   requestAnimationFrame(ajusterVue);
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => { });
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    // Mise à jour automatique : on vérifie souvent s'il y a une nouvelle version,
+    // et dès qu'elle est installée on enregistre le plan puis on recharge la page.
+    const avaitControleur = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+      const verifier = () => reg.update().catch(() => { });
+      setInterval(verifier, 5 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) verifier(); });
+      window.addEventListener('focus', verifier);
+    }).catch(() => { });
+    let recharge = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!avaitControleur || recharge) return;
+      recharge = true;
+      const essayer = () => {
+        if (enCours) return setTimeout(essayer, 2000); // attendre la fin du tracé en cours
+        store.ecrire('courant', { projet, images }).finally(() => location.reload());
+      };
+      essayer();
+    });
+  }
 })();
 
 window.addEventListener('beforeunload', () => { store.ecrire('courant', { projet, images }); });
